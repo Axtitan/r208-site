@@ -213,6 +213,7 @@ function showTag(sp, f, v){
 const tagV = new THREE.Vector3();
 // how big a bubble or tag should be at that spot: a steady share of the screen, whatever the distance and the field of view
 // (a wide view on a phone or a square window shrinks everything, so the bubbles grow with it)
+const bubbleTop = () => camera.aspect < .8 ? .64 : .76;   // how high a bubble may go: under the zone bar on a phone
 function bubbleK(p, lo = .2){ return THREE.MathUtils.clamp(camera.position.distanceTo(p)*.3*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/Math.tan(THREE.MathUtils.degToRad(25)), lo, .95); }
 
 /* ---------- room shell ---------- */
@@ -1289,8 +1290,8 @@ function openPerson(p){
       const sc = (Math.abs(q.x) < W/2 - .3 && q.z > -D/2 + .3 && q.z < ZF - .3 ? 0 : -5) + o.clone().setY(0).normalize().dot(fw); if (sc > best){ best = sc; base = o; } } }
   const off = base.multiplyScalar((narrow ? 1.7 : 1)*Math.tan(THREE.MathUtils.degToRad(18))/Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
   // Dewan is framed wider, so what is in the pan shows too
-  if (p.id === 'shooter' && !p.fig.visit) target.y -= narrow ? .56 : .3;
-  else if (narrow) target.y -= .35;
+  const wide = p.id === 'shooter' && !p.fig.visit; if (wide) target.y -= narrow ? .56 : .3;
+  if (narrow && !wide && off.length() < 1.2) off.setLength(1.2);
   const pos = target.clone().add(off);
   const cr = $('card').getBoundingClientRect();
   if (!narrow && cr.width && cr.left > innerWidth*.45){
@@ -1300,6 +1301,9 @@ function openPerson(p){
     const sh = rt.multiplyScalar(-xc*d*hx); pos.add(sh); target.add(sh);
   }
   pos.z = THREE.MathUtils.clamp(pos.z, -D/2 + .2, ZF - .2); pos.x = THREE.MathUtils.clamp(pos.x, -W/2 + .2, W/2 - .2); // never end up behind a wall
+  // on a phone, tip the view down until the face sits in the strip between the zone bar and the card, with room above it for the bubble
+  if (narrow && !wide && $('card').offsetHeight){ const z = document.querySelector('.zones').getBoundingClientRect(), top = Math.max(0, z.bottom), look = target.clone().sub(pos);
+    target.copy(pos).add(look.applyAxisAngle(look.clone().cross(walkUp).normalize(), -Math.atan((1 - 2*(top + ($('card').offsetTop - top)*.62)/innerHeight)*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))))); }
   strictLimits(false); flyTo(pos, target);
 }
 function openCard(it){
@@ -1723,14 +1727,14 @@ function animate(){
       if (sp.visible){ f.head.getWorldPosition(v3); let k = bubbleK(v3); sp.position.set(v3.x, v3.y + .12 + k*.454, v3.z);
         // up close the spot above the head can be off the top of the screen: bring the bubble down into view (it draws over the head),
         // sized again for where it ends up, which can be much nearer the camera (looking down at the chess board, say)
-        v3.copy(sp.position).project(camera); if (v3.y > .76 && v3.z < 1){ v3.y = .76; sp.position.copy(v3.unproject(camera)); k = bubbleK(sp.position, .02); }
+        v3.copy(sp.position).project(camera); if (v3.y > bubbleTop() && v3.z < 1){ v3.y = bubbleTop(); sp.position.copy(v3.unproject(camera)); k = bubbleK(sp.position, .02); }
         sp.scale.set(k, k*272/768, 1); } }
     if (f.bubble){
       f.bubble.visible = f.lookW > .05 && !f.speech?.sprite.visible;
       // sized and kept on screen like the speech bubbles, with the same size of letters
       if (f.bubble.visible){ const b = f.bubble, a = b.userData.a; f.head.getWorldPosition(v3); let k = bubbleK(v3)*640/768;
         b.position.set(v3.x, v3.y + .12 + k*(.33 + a/2), v3.z);
-        v3.copy(b.position).project(camera); if (v3.y > .76 && v3.z < 1){ v3.y = .76; b.position.copy(v3.unproject(camera)); k = bubbleK(b.position, .02)*640/768; }
+        v3.copy(b.position).project(camera); if (v3.y > bubbleTop() && v3.z < 1){ v3.y = bubbleTop(); b.position.copy(v3.unproject(camera)); k = bubbleK(b.position, .02)*640/768; }
         b.scale.set(k, k*a, 1); b.material.opacity = Math.min(1, f.lookW*1.4); }
     }
   }
