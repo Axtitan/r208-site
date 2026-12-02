@@ -103,6 +103,7 @@ const ribs = (base, line, lw) => tex(64, 4, g=>{ g.fillStyle = base; g.fillRect(
 const LENS = { blue:[[0,'rgba(95,105,225,.62)'],[.42,'rgba(150,160,240,.3)'],[.62,'rgba(255,255,255,0)'],[1,'rgba(255,255,255,0)']],
   clear:[[0,'rgba(150,175,225,.42)'],[.45,'rgba(190,205,240,.16)'],[1,'rgba(255,255,255,.05)']],
   smoke:[[0,'rgba(58,48,50,.8)'],[.55,'rgba(78,68,70,.6)'],[1,'rgba(105,95,95,.45)']],
+  shade:[[0,'rgba(30,26,30,.96)'],[.5,'rgba(62,54,58,.9)'],[1,'rgba(40,34,38,.92)']],
   dark:[[0,'rgba(16,12,12,.97)'],[.3,'rgba(40,30,30,.95)'],[1,'rgba(22,16,16,.95)']] };
 const lensTex = k => tex(64, 64, g=>{ const gr = g.createLinearGradient(0,0,0,64); for (const [o,c] of LENS[k]) gr.addColorStop(o, c); g.fillStyle = gr; g.fillRect(0,0,64,64); });
 // ties: plain, diagonal stripes, or a swirl print
@@ -117,6 +118,7 @@ const BADGES = {
   crest:[64,64,g=>{ g.beginPath(); g.moveTo(10,6); g.lineTo(54,6); g.lineTo(54,30); g.quadraticCurveTo(54,52,32,60); g.quadraticCurveTo(10,52,10,30); g.closePath();
     g.fillStyle = '#3a78c2'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#dfe8f4'; g.stroke(); g.fillStyle = '#f2c230'; g.fillRect(28,12,8,40); g.fillRect(17,22,30,8); }],
   r208:[128,64,g=>{ g.fillStyle = '#d6ff4b'; g.font = '800 58px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('208', 64, 35); }],
+  arcs:[64,64,g=>{ g.strokeStyle = '#201a22'; g.lineWidth = 9; g.lineCap = 'round'; for (const [x, a] of [[4,0],[60,Math.PI]]){ g.beginPath(); g.arc(x, 32, 22, a - .95, a + .95); g.stroke(); } }],
   eagle:[128,96,g=>{ g.fillStyle = '#f7f2ea'; g.strokeStyle = '#1b1514'; g.lineWidth = 5; g.beginPath(); g.roundRect(3,3,122,90,16); g.fill(); g.stroke();
     g.fillStyle = '#1b1514'; g.font = 'bold 19px sans-serif'; g.textAlign = 'center'; g.fillText('EAGLE', 64, 28);
     g.fillStyle = '#5a3018'; g.beginPath(); g.moveTo(16,62); g.quadraticCurveTo(44,36,62,56); g.quadraticCurveTo(80,34,112,48); g.quadraticCurveTo(88,62,72,70); g.lineTo(56,70); g.quadraticCurveTo(36,72,16,62); g.fill();
@@ -185,6 +187,13 @@ export const CREW = {
     hair:{ kind:'buzz', color:'#0e0c0b' },
     top:{ kind:'hoodie', cloth:'#2f6f73', strings:'#efe9dc' },
     legs:{ kind:'jogger', color:'#2a2c31' }, shoes:{ kind:'sneaker', upper:'#f2f0ea', sole:'#e7e2d9', lace:'#d4cec4' } },
+  // Terdoo, from the character sheet: purple V-neck tee, dark shades, full beard, headphones round the neck, a sling bag, black cargo trousers
+  terdoo:{ name:'Terdoo', height:1.753, skin:'#b4673c', iris:'#1f1713', lip:'#a0604c', lipLine:'#5e2e22', mouth:'flat', brow:.0042, arch:.002,
+    hair:{ kind:'afro', color:'#191514', c:[0,1.618,-.04], r:[.117,.111,.113], bump:.014, n:250, cr:.13, hi:'#2f2825' },
+    beard:{ kind:'full', color:'#191514', thick:.006 },
+    glasses:{ shape:'rect', frame:'ink', a:.037, b:.025, c:.009, w:.0046, lens:'shade' },
+    top:{ kind:'tee', vneck:true, cloth:'#93479f', badge:'arcs', badgeX:.08, badgeW:.032, phones:'#2b2b2e', sling:'#2f2f32' },
+    legs:{ kind:'cargo', color:'#2e2d30' }, shoes:{ kind:'sneaker', upper:'#b7b7bb', sole:'#f4f2ee', lace:'#ffffff' }, watch:'smart' },
   sleeper:{ name:'The Sleeper', height:1.753, skin:'#e0b48f', iris:'#4a2a17', lip:'#b07a68', mouth:'flat', brow:.0034,
     hair:{ kind:'afro', color:'#111014', c:[0,1.615,-.04], r:[.116,.104,.11], bump:.01, n:180, cr:.12 },
     top:{ kind:'tee', cloth:'#e6e2d8' },
@@ -237,7 +246,7 @@ export function buildCharacter(sp){
     skinFill:toon(sp.skin, 0), string:toon(T.strings || '#f0ece4', .6), aglet:toon('#c8c3ba', .5),
     shoe:toon(SH.upper), sole:toon(SH.sole || '#141213'), lace:toon(SH.lace || '#1b1514', 0),
     white:toon('#ffffff', .55), iris:flat(sp.iris), pupil:flat('#0a0b10'), shine:flat('#ffffff'), ink:flat('#1b1514'), lipLine:flat(sp.lipLine || sp.lip), lips:toon(sp.lip, 0),
-    bud:toon('#232328', .6), steel:toon('#c8cacd', .6), strap:toon('#8d8f94', .6), dial:flat('#1d1f24'),
+    bud:toon('#232328', .6), steel:toon('#c8cacd', .6), strap:toon(sp.watch === 'smart' ? '#242427' : '#8d8f94', .6), dial:flat('#1d1f24'),
     button:toon(suit ? '#1b191a' : polo ? '#3a3639' : '#f3f1ec', .5), square:toon(T.square || '#ffffff', 0), zip:toon('#d2ae55', 0),
   };
   if (M.tie && M.tie.map) M.tie.map.repeat.set(1, K === 'sweater' ? 2 : 5);
@@ -290,7 +299,7 @@ export function buildCharacter(sp){
   const tP = (a, y) => { const ca = Math.cos(a), sa = Math.sin(a); return v(interp(y,ty,trx)*Math.sign(ca)*Math.abs(ca)**(2/TE), y, interp(y,ty,trz)*Math.sign(sa)*Math.abs(sa)**(2/TE)); };
   const tN = (a, y) => { const e = .003, du = tP(a + e, y).sub(tP(a - e, y)), dv = tP(a, y + e).sub(tP(a, y - e)); return dv.cross(du).normalize(); };
   const NA = 48, A = i => 2*Math.PI*i/NA, fromFront = a => Math.abs(Math.atan2(Math.sin(a - Math.PI/2), Math.cos(a - Math.PI/2)));
-  const yIn = a => NZ - .003 - (K === 'tee' ? .022 : .015)*Math.exp(-((fromFront(a)/.8)**2));
+  const yIn = a => T.vneck ? NZ - .003 - .008 - .075*Math.max(0, 1 - fromFront(a)/.62) : NZ - .003 - (K === 'tee' ? .022 : .015)*Math.exp(-((fromFront(a)/.8)**2));
   const sw = new Geo(), bands = new Geo(), cuffs = new Geo(), arms = new Geo(), slv = new Geo(), HEM = HEMS[K];
   sw.loft(TS.map(([y,rx,rz])=>ring(v(0,y,0), rx, rz, NA, [X,Z], TE).map((p,i)=>casual && p.y > yIn(A(i)) ? tP(A(i), yIn(A(i))) : p)), TS.map(([y])=>wt(y)), { cap:[true,false], urep:T.stripe ? 40 : 28 });
   if (HEM) bands.loft(HEM.map(([y,rx,rz])=>ring(v(0,y,0), rx, rz, 48, [X,Z], TE)), HEM.map(([y])=>wt(y)), { cap:[true,false], urep:72 });
@@ -334,10 +343,14 @@ export function buildCharacter(sp){
     skinned(cf, M.cuff); if (st.p.length) skinned(st, M.side);
     skinBatch(FB, p=>legW(p.x > 0 ? 'L' : 'R', p.y));
   }
+  if (LG.kind === 'cargo') for (const [s,S] of SIDES){
+    const G = rigid('thigh'+S), B = new Batch(), cx = s*(interp(.6,lc[0],lc[1]) + interp(.6,lc[0],lc[2]) - .006);
+    B.add(M.trousers, new THREE.BoxGeometry(.022, .15, .115), mx(v(cx, .595, 0))).add(M.trousers, new THREE.BoxGeometry(.03, .042, .123), mx(v(cx, .663, 0)));
+    B.add(M.ink, new THREE.CylinderGeometry(.005, .005, .032, 10), mx(v(cx, .652, .03), 1, qa(Z, Math.PI/2))); B.into(G, inked); }
   {                                                   // drawn lines: front creases, fly, slanted pockets
     const G = rigid('hips'), B = new Batch(), on = (x,y) => v(x, y, legZ(x < 0 ? -1 : 1, x, y) + .0012);
     for (const [s] of SIDES){
-      if (!jog) B.add(M.ink, curve([.86,.7,.5,.3,.1].map(y=>on(s*interp(y,lc[0],lc[1]), y)), .0012, 24));
+      if (!jog && LG.kind !== 'cargo') B.add(M.ink, curve([.86,.7,.5,.3,.1].map(y=>on(s*interp(y,lc[0],lc[1]), y)), .0012, 24));
       B.add(M.ink, curve([0,.5,1].map(u=>on(s*lerp(.1,.145,u), lerp(.905,.835,u))), .0013, 8));
     }
     if (!jog) B.add(M.ink, curve([[.013,.9],[.013,.83],[.01,.795],[.002,.778]].map(([x,y])=>on(x,y)), .0012, 12));
@@ -475,6 +488,15 @@ export function buildCharacter(sp){
     const [w, h, draw] = BADGES[T.badge], m = flat('#ffffff', { map:tex(w, h, draw), alphaTest:.5 }), x = T.badgeX ?? .078, y = T.badgeY ?? (short ? 1.245 : 1.225), bw = T.badgeW || .036; m.userData.noShadow = true;
     TB.add(m, new THREE.PlaneGeometry(bw, bw*h/w), mx(onT(x, y, .0035), 1, faceQ(x, y)));
   }
+  if (T.sling){ const sm = toon(T.sling), w = .036, d = v(.206, -.383, 0).normalize(), n = [];
+    const row = (u, f) => [0,1,2].map(j=>{ const o = (j/2 - .5)*w, x = lerp(-.078, .126, u) - d.y*o, y = lerp(1.366, .985, u) + d.x*o; return v(x, y, f*(surfZ(x, y) + .0045)); });
+    for (let i=14;i>=0;i--) n.push(row(i/14, 1));
+    for (const z of [.052,.026,0,-.026,-.052]) n.push([0,1,2].map(j=>v(-.08 + (j/2 - .5)*w*.95, 1.394 - Math.abs(z)*.16, z)));
+    for (let i=0;i<=14;i++) n.push(row(i/14, -1));
+    TB.add(sm, new Geo().grid(n, {}).build(false));
+    const G = rigid('hips'), B = new Batch(), bg = toon(shade(T.sling, 1.05)), q = qa(Y, -2.45), c = v(.125, .925, -.115);
+    B.add(bg, new THREE.BoxGeometry(.155, .12, .052), mx(c, 1, q)).add(bg, new THREE.BoxGeometry(.159, .05, .06), mx(c.clone().add(v(0, .038, 0)), 1, q)).add(sm, new THREE.BoxGeometry(.03, .02, .066), mx(c.clone().add(v(0, .012, 0)), 1, q));
+    B.into(G, inked); }
   if (TB.m.size) skinBatch(TB, p=>wt(p.y));
   if (T.phones){                                      // headphones round the neck, cups resting on the collarbones
     const G = rigid('chest'), B = new Batch(), ph = toon(T.phones), pad = toon(shade(T.phones, .45), .8);
@@ -650,8 +672,9 @@ export function buildCharacter(sp){
     if (shirted) B2.add(M.shirt, new THREE.CylinderGeometry(.037,.037,.018,18,1,true), mx(armPt(s,HT + .003), 1, ax));
     if (sp.watch && s > 0){ const t = short ? HT - .006 : HT + .018, r = short ? .0315 : .0355;        // watch on the left wrist
       B2.add(M.strap, new THREE.CylinderGeometry(r,r,.013,18,1,true), mx(armPt(s,t), 1, ax));
-      B2.add(M.steel, new THREE.CylinderGeometry(.016,.016,.008,20), mx(armPt(s,t).addScaledVector(O, r + .0005), 1, ox));
-      B2.add(M.dial, new THREE.CylinderGeometry(.0125,.0125,.0086,20), mx(armPt(s,t).addScaledVector(O, r + .0009), 1, ox)); }
+      if (sp.watch === 'smart') B2.add(M.strap, new THREE.BoxGeometry(.03,.009,.034), mx(armPt(s,t).addScaledVector(O, r + .0012), 1, ox)).add(M.dial, new THREE.BoxGeometry(.024,.0096,.028), mx(armPt(s,t).addScaledVector(O, r + .0016), 1, ox));
+      else { B2.add(M.steel, new THREE.CylinderGeometry(.016,.016,.008,20), mx(armPt(s,t).addScaledVector(O, r + .0005), 1, ox));
+        B2.add(M.dial, new THREE.CylinderGeometry(.0125,.0125,.0086,20), mx(armPt(s,t).addScaledVector(O, r + .0009), 1, ox)); } }
     if (B2.m.size) B2.into(F, inked);
   }
 
@@ -812,8 +835,22 @@ export function buildCharacter(sp){
     hold(P, off, 'L', belly.addScaledVector(bn, .015).addScaledVector(side, .07), side.clone().addScaledVector(bn, -.3), side.clone().negate().addScaledVector(bn, -.25), bn.clone().negate());
     hold(P, off, 'R', v(-.25, .055, .08), v(-1, .4, 0), v(0, -.1, 1), v(0, -1, 0));
     return [P, off]; };
-  for (const c of [clip('CubeIdle', cubeIdle, 240), clip('CubeWalk', cubeWalk, 30), clip('Laptop', laptop, 150), clip('Scroll', scroll, 240), clip('Chess', chess, 165),
-    clip('Game', game, 180), clip('Sketch', sketch, 240), clip('Sleep', sleep, 240)]) act[c.name] = mixer.clipAction(c);
+  // sitting: y is how high the hip joints are (over a bed's mattress, or lower over a red chair); nod keeps time with a beat
+  const SEATC = .57;
+  const sit = (y, o = {}) => u => { const w = 2*Math.PI*u, beat = o.nod ? Math.max(0, Math.cos(6*w))**6 : 0, off = [0, y - .87, -.03], fz = o.fz || .42;
+    const P = { hips:[[X, -.06]], spine:[[X, .1 + (o.lean || 0) + .008*Math.sin(w)],[Y, .02*Math.sin(w)]], chest:[[X, .05 + .03*beat]], neck:[[X, (o.neck || .04) + .07*beat]], head:[[X, (o.head || .02) + .05*beat],[Y, o.still ? 0 : .12*Math.sin(w) + .04*Math.sin(2*w + 1)]] };
+    const K = {}; for (const [s,S] of SIDES) K[S] = plant(P, off, S, v(s*.13, .085, fz + s*.02), v(s*.1, .3, 1), s < 0 && o.nod ? qa(X, -.2*beat) : undefined);
+    for (const [s,S] of SIDES){
+      if (o.pad) hold(P, off, S, v(s*.085 + .004*Math.sin(14*w + s), y + .175 + .004*Math.sin(14*w + s + 1), .27), v(s*.9, -.6, -.3), v(-s*.35, .25, 1), v(-s*.5, -.8, .1));
+      else if (o.table) hold(P, off, S, v(s*.245, .83, .31 + s*.02), v(s*.9, -.4, -.4), v(-s*.55, -.06, 1), v(0, -1, 0));
+      else hold(P, off, S, K[S].clone().lerp(v(s*.08, y, -.03), .32).add(v(s*.015, .085, 0)), v(s*.9, -.4, -.4), v(-s*.15, -.35, 1), v(0, -1, .1)); }
+    if (u === 0 && o.pad) props.padC = { p:v(0, y + .19, .33), q:qa(X, -.35) };
+    return [P, off]; };
+  // clips are built the first time they are asked for: most people only ever need a few of them
+  const LAZY = { CubeIdle:[cubeIdle, 240], CubeWalk:[cubeWalk, 30], Laptop:[laptop, 150], Scroll:[scroll, 240], Chess:[chess, 165], Game:[game, 180], Sketch:[sketch, 240], Sleep:[sleep, 240],
+    Sit:[sit(SEATC, { fz:.38 }), 120], SitPad:[sit(SEATC, { fz:.38, pad:true, still:true }), 120], SitTable:[sit(SEATC, { fz:.36, table:true, lean:.06, neck:.16, head:.14, still:true }), 120],
+    SitBed:[sit(SEAT), 120], SitNod:[sit(SEAT, { nod:true, neck:.12, head:.08, still:true }), 150] };
+  for (const n in LAZY) Object.defineProperty(act, n, { configurable:true, enumerable:true, get(){ const a = mixer.clipAction(clip(n, ...LAZY[n])); Object.defineProperty(act, n, { value:a, enumerable:true }); return a; } });
   // three.js only writes a bone when its clip value changes, so anything turned on top of a held pose (a look, a reach, a flick) would pile up frame after frame.
   // Each update starts from the clip's own last pose instead, so whatever is layered on top lasts one frame
   const base = names.map(n=>bones[n].quaternion.clone()), hipP = bones.hips.position.clone(), mixUpdate = mixer.update.bind(mixer);

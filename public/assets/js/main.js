@@ -245,7 +245,43 @@ document.querySelectorAll('.team-slider').forEach(function(sl){
     if(pv)pv.disabled=tr.scrollLeft<4;if(nx)nx.disabled=tr.scrollLeft>max-4;
     if(bar){var r=tr.clientWidth/tr.scrollWidth;bar.style.transform='scaleX('+(r+(1-r)*(max>0?tr.scrollLeft/max:1))+')';}
   }
-  function go(d){tr.scrollBy({left:d*step(),behavior:RM?'auto':'smooth'});}
+  function max(){return tr.scrollWidth-tr.clientWidth;}
+  /* one mover for the wheel and the mouse: it eases to a spot with snapping off, then hands back to the snap points */
+  var want=0,raf=0,idle=0,from=0,last=0;
+  function ease(t){var d=want-tr.scrollLeft,k=1-Math.exp(-Math.min(60,last?Math.max(1,t-last):16)/85);last=t;
+    if(RM||Math.abs(d)<1){tr.scrollLeft=want;raf=0;last=0;if(!idle&&!drag)tr.style.scrollSnapType='';return;}
+    tr.scrollLeft+=Math.abs(d*k)<1?(d<0?-1:1):d*k;raf=requestAnimationFrame(ease);}
+  function slideTo(x){want=Math.max(0,Math.min(max(),x));tr.style.scrollSnapType='none';if(!raf)raf=requestAnimationFrame(ease);}
+  function settle(){var st=step(),d=want-from,i=d>0?Math.ceil(want/st-.12):d<0?Math.floor(want/st+.12):Math.round(want/st);slideTo(i*st);}
+  function go(d){slideTo((Math.round((raf?want:tr.scrollLeft)/step())+d)*step());}
+  /* wheel: sideways scrolling (or Shift) belongs to the slider, and Lenis must leave it alone. A plain wheel moves the cards
+     once the pointer has really moved over them, so scrolling down the page past the slider never gets stuck on it */
+  var armed=false,lastMove=0;
+  tr.addEventListener('pointermove',function(e){if(e.pointerType==='mouse'&&(e.movementX||e.movementY))armed=true;});
+  tr.addEventListener('pointerleave',function(){armed=false;});
+  window.addEventListener('scroll',function(){armed=false;},{passive:true});
+  tr.addEventListener('wheel',function(e){
+    if(e.ctrlKey||max()<4)return;
+    var side=Math.abs(e.deltaX)>Math.abs(e.deltaY),k=e.deltaMode===1?33:e.deltaMode===2?400:1,d=(side?e.deltaX:e.deltaY)*k;
+    if(!d||!(side||e.shiftKey||armed))return;
+    var at=raf||idle?want:tr.scrollLeft,end=d>0?at>max()-4:at<4;
+    if(end){if(!side&&!e.shiftKey&&Date.now()-lastMove>320)return;e.preventDefault();e.lenisStopPropagation=true;return;}
+    e.preventDefault();e.lenisStopPropagation=true;lastMove=Date.now();
+    if(!idle)from=at;else clearTimeout(idle);
+    slideTo(at+(Math.abs(d)>=60&&!side?d*step()/120:d*1.25));
+    idle=setTimeout(function(){idle=0;settle();},130);
+  },{passive:false});
+  /* and the mouse can pull the cards along */
+  var drag=null;
+  tr.addEventListener('pointerdown',function(e){if(e.pointerType!=='mouse'||e.button)return;drag={x:e.clientX,at:tr.scrollLeft,id:e.pointerId,on:false};});
+  window.addEventListener('pointermove',function(e){if(!drag||e.pointerId!==drag.id)return;var dx=e.clientX-drag.x;
+    if(!drag.on){if(Math.abs(dx)<6)return;drag.on=true;from=drag.at;cancelAnimationFrame(raf);raf=0;tr.style.scrollSnapType='none';tr.classList.add('is-drag');}
+    want=Math.max(0,Math.min(max(),drag.at-dx));tr.scrollLeft=want;});
+  function drop(e){if(!drag||e.pointerId!==drag.id)return;var on=drag.on;drag=null;if(!on)return;tr.classList.remove('is-drag');settle();
+    function eat(ev){ev.preventDefault();ev.stopPropagation();}
+    tr.addEventListener('click',eat,true);setTimeout(function(){tr.removeEventListener('click',eat,true);},0);}
+  window.addEventListener('pointerup',drop);window.addEventListener('pointercancel',drop);
+  tr.addEventListener('dragstart',function(e){e.preventDefault();});
   if(pv)pv.addEventListener('click',function(){go(-1);});
   if(nx)nx.addEventListener('click',function(){go(1);});
   tr.addEventListener('scroll',upd,{passive:true});window.addEventListener('resize',upd);

@@ -9,6 +9,8 @@ import { createCube } from './room-mode-cube.js';
 import { createPlant } from './room-mode-plant.js';
 import { createRun } from './room-mode-run.js';
 import { createBeat } from './room-mode-beat.js';
+import { createWords } from './room-mode-words.js';
+import { createVisits } from './room-visits.js';
 import { createPhoto, createSketch } from './room-extras.js';
 
 // canvas textures use the brand fonts, so wait for them (briefly) before drawing
@@ -21,7 +23,7 @@ await Promise.race([
 const SITE = 'https://r208-site.vercel.app';
 const PEOPLE = [
   { id:'founder', name:'Terence', full:'Terence Bentem', role:'Founder · Web Designer & Developer',
-    where:'By the fridge, hands in pockets, watching the room work.',
+    where:'By the door, hands in pockets, watching the room work. Never for long.',
     body:'Computer Engineer by training, web designer and developer by trade. Builds in HTML, CSS, JavaScript and Next.js, and on WordPress. Two years of designing in Figma, with AI in the workflow to automate the boring parts.',
     off:'EA Sports FC, NBA 2K and other games on weekends, chess now and then, long walks. Into philosophy, theology, tech and anime.',
     says:'looks good. ship it.',
@@ -80,6 +82,12 @@ const PEOPLE = [
     off:'Running, chess and strategy games. Into AI, startups, fintech, game theory and systems thinking.',
     says:'checkmate… against myself',
     links:[ ['LinkedIn','https://www.linkedin.com/in/ebunrere/'], ['GitHub','https://github.com/Dedigraz'] ] },
+  { id:'terdoo', name:'Terdoo', full:'Terdoo “Teddy” George', role:'Mechatronics & Design Engineer',
+    where:'At the study desk, shades on, laying word tiles. It’s always Saturday somewhere.',
+    body:'Systems thinker and engineer with six years of designing and building AI, embedded systems, websites and mobile apps. At home with data-heavy work and science communication.',
+    off:'Scrabble on Saturdays, cycling, Sudoku and podcasts. Into sci-fi and entrepreneurship.',
+    says:'that’s a real word, look it up',
+    links:[ ['Website','https://terdoo.com'], ['LinkedIn','https://linkedin.com/in/georgeanaana'], ['GitHub','https://github.com/infinime'] ] },
   { id:'sleeper', name:'The Sleeper', placeholder:true, role:'Placeholder · saved for the next bio',
     where:'Top bunk. Asleep since the second episode.',
     body:'This bunk is saved for the next member. Each one gets a figure styled after them and an activity that fits how they spent time in the room.',
@@ -508,11 +516,11 @@ function chairRed(){
   g.add(bar(V(-.15,.79,-.195), V(.15,.79,-.195), r, goldM, 8));
   return g;
 }
-function studyDesk(){
+function studyDesk(open){
   const g = new THREE.Group(), TW = .95, TD = .5, TH = .6;
   g.add(at(box(TW,.035,TD,woodM,.008), 0,TH-.0175,0));
   for (const sx of [-1,1]) for (const sz of [-1,1]) g.add(at(box(.04,TH-.035,.04,woodVM), sx*(TW/2-.04),(TH-.035)/2,sz*(TD/2-.04)));
-  g.add(at(box(TW-.08,.018,TD-.08,woodM), 0,.32,0), at(box(TW-.08,.08,.015,woodM), 0,TH-.075,-TD/2+.05));
+  if (!open) g.add(at(box(TW-.08,.018,TD-.08,woodM), 0,.32,0), at(box(TW-.08,.08,.015,woodM), 0,TH-.075,-TD/2+.05));
   return g;
 }
 function bookStack(n, w=.17, d=.22){ const g = new THREE.Group(); for (let i=0;i<n;i++){ const b = at(box(w-.01*i,.028,d-.01*i,mat([0x2b4a7a,0x7a2b2b,0x2f5d3a,0xd9c9a8,0x1d1d1a][(i*3+n)%5],{ roughness:.75 })), (rand()-.5)*.01,.014+i*.028,(rand()-.5)*.01); b.rotation.y = (rand()-.5)*.2; g.add(b); } return g; }
@@ -520,11 +528,15 @@ function pottedPlant(s=1){ const g = new THREE.Group(); g.add(at(cyl(.045*s,.035
   const lm = mat(0x58a33e,{ roughness:.55 }); for (let i=0;i<7;i++){ const l = at(sph(.03*s,lm,10,6), Math.sin(i*2.4)*.025*s,.09*s+(i%3)*.012*s,Math.cos(i*2.4)*.025*s); l.scale.set(.45,1.3,.25); l.rotation.set(Math.cos(i*2.4)*.5,i*2.4,-Math.sin(i*2.4)*.5); g.add(l); } return g; }
 function bottle(){ const g = new THREE.Group(), m = mat(0x2b2d33,{ metalness:.5, roughness:.35 }); g.add(at(cyl(.022,.022,.16,m,14), 0,.08,0), at(cyl(.016,.02,.03,m,12), 0,.175,0)); return g; }
 const DESKS = [{ x:.2, z:-1.0, yaw:0 }, { x:1.25, z:-1.0, yaw:0 }];
-const desks = DESKS.map(({ x, z, yaw }, i)=>{ const g = studyDesk(); g.position.set(x, 0, z); g.rotation.y = yaw; room.add(g);
-  const ch = chairRed(); ch.position.set(i ? .05 : -.08, 0, .42); ch.rotation.y = Math.PI + (i ? .1 : -.25); g.add(ch);
+// the red chairs stand on their own: people pull them out, push them in and carry them about (room-visits.js)
+const chairs = [];
+function redChair(id, x, z, yaw){ const g = bake(chairRed()); g.position.set(x, 0, z); g.rotation.y = yaw; g.userData.moves = true; room.add(g); const c = { id, g, p:V(x, 0, z), yaw, by:null, held:null }; chairs.push(c); return c; }
+redChair('desk1', .12, -.58, Math.PI - .25); redChair('desk2', 1.28, -.6, Math.PI + .04); redChair('terdoo', 1.25, -1.45, 0); redChair('spare', -1.3, 2.3, Math.PI/2);
+// (the second desk is open underneath: two people sit at it, with the word board between them)
+const desks = DESKS.map(({ x, z, yaw }, i)=>{ const g = studyDesk(i === 1); g.position.set(x, 0, z); g.rotation.y = yaw; room.add(g);
   if (i === 0){ g.add(at(bookStack(3), -.28,.6,-.05), at(pottedPlant(), .3,.6,-.12), at(bottle(), .12,.6,-.15)); const lt = at(box(.3,.016,.21,mat(0xb9bcc0,{ metalness:.5, roughness:.35 }),.006), -.02,.608,.05); lt.rotation.y = .2; g.add(lt); }
-  else { g.add(at(bookStack(4, .2, .25), .25,.6,-.08)); const cup = at(cyl(.03,.026,.08,mat(0x1d1d1a,{ roughness:.5 }),12), -.32,.64,-.12); g.add(cup);
-    for (let k=0;k<4;k++){ const p = at(cyl(.004,.004,.13,mat([0xf2c230,0xd6ff4b,0xe04a2f,0x2f6fe0][k]),6), -.32+(k-1.5)*.008,.7,-.12); p.rotation.z = (k-1.5)*.12; g.add(p); } }
+  else { g.add(at(bookStack(4, .2, .25), .355,.6,.05)); const cup = at(cyl(.03,.026,.08,mat(0x1d1d1a,{ roughness:.5 }),12), -.36,.64,-.12); g.add(cup);
+    for (let k=0;k<4;k++){ const p = at(cyl(.004,.004,.13,mat([0xf2c230,0xd6ff4b,0xe04a2f,0x2f6fe0][k]),6), -.36+(k-1.5)*.008,.7,-.12); p.rotation.z = (k-1.5)*.12; g.add(p); } }
   return bake(g); });
 
 // Joseph's desk under the left window: the gaming laptop, the lamp, the can
@@ -815,13 +827,13 @@ function crewFig(id, x, y, z, yaw, clip){
 const spring = (o, k, goal, w0, dt) => { const vk = k + 'V'; o[vk] = (o[vk] || 0) + (w0*w0*(goal - o[k]) - 2*w0*(o[vk] || 0))*dt; o[k] += o[vk]*dt; };
 const dirOf = (q, x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q);   // a direction in someone's own frame, out in the room
 
+function makePad(){ const pad = new THREE.Group(), padM = mat(0x1d1d1a,{ roughness:.4 });
+  pad.add(at(box(.2,.05,.1,padM,.02), 0,0,0), at(box(.07,.05,.11,padM,.025), -.09,-.015,-.02), at(box(.07,.05,.11,padM,.025), .09,-.015,-.02));
+  pad.add(at(sph(.012,glow(LIME)), .05,.03,.01), at(sph(.012,glow(0xff5e7e)), .07,.03,-.01)); return pad; }
 // Joseph: in the gaming chair at the desk, the pad in both hands, eyes on the laptop
 {
   const f = crewFig('joseph', GAMER.x, 0, GAMER.z, GAMER.yaw, 'Game'); figs.gamer = f; f.t.hand('L', 'grip'); f.t.hand('R', 'grip');
-  const pad = new THREE.Group(); f.pad = pad;
-  const padM = mat(0x1d1d1a,{ roughness:.4 });
-  pad.add(at(box(.2,.05,.1,padM,.02), 0,0,0), at(box(.07,.05,.11,padM,.025), -.09,-.015,-.02), at(box(.07,.05,.11,padM,.025), .09,-.015,-.02));
-  pad.add(at(sph(.012,glow(LIME)), .05,.03,.01), at(sph(.012,glow(0xff5e7e)), .07,.03,-.01));
+  const pad = makePad(); f.pad = pad;
   f.t.anchor('handL', f.t.props.pad.p, pad, f.t.props.pad.q);
   f.gg = makeTag('GG'); room.add(f.gg);
 }
@@ -966,8 +978,8 @@ const ART = { yaw:.5 };
   const pageT = canvasTex(128,168); f.pageT = pageT;
   const page = new THREE.Mesh(new THREE.PlaneGeometry(.2,.27), new THREE.MeshStandardMaterial({ map:pageT.tex, roughness:.9 }));
   page.rotation.x = -Math.PI/2; page.rotation.z = Math.PI; page.position.y = .0065; book.add(page);
-  f.t.anchor('hips', f.t.props.book.p, book, f.t.props.book.q);
-  const pencil = cyl(.0045,.0045,.12,mat(0xf2c230,{ roughness:.5 }),6); pencil.position.set(0,.085,.025); pencil.rotation.x = .5; f.t.bones.handR.add(pencil);
+  f.t.anchor('hips', f.t.props.book.p, book, f.t.props.book.q); f.book = book;
+  const pencil = cyl(.0045,.0045,.12,mat(0xf2c230,{ roughness:.5 }),6); pencil.position.set(0,.085,.025); pencil.rotation.x = .5; f.t.bones.handR.add(pencil); f.pencil = pencil;
   f.sketch = { x:64, y:84, a:0, n:0 };
 }
 function drawSketch(){
@@ -1008,9 +1020,11 @@ function turnTo(w, want, k){ let d = want - w.yaw; d = Math.atan2(Math.sin(d), M
 // Ebunrere: cross-legged on the floor at a chess board (the board, the set and Ebun's games live in room-mode-chess.js)
 const CHESS = { x:.55, z:1.35, yaw:.63 };
 { const f = crewFig('ebunrere', CHESS.x, 0, CHESS.z, CHESS.yaw, 'Chess'); figs.chess = f; f.rw = 0; }
+// Terdoo: on the far side of the second study desk, playing words (the board, the tiles and the game live in room-mode-words.js)
+{ const c = chairs.find(c => c.id === 'terdoo'), f = crewFig('terdoo', c.p.x, 0, c.p.z, c.yaw, 'SitTable'); figs.terdoo = f; f.rw = 0; f.t.hand('L', 'relax'); f.t.hand('R', 'relax'); }
 // Terence: idles, and waves when clicked
 {
-  const f = crewFig('terence', 1.5, 0, -1.5, .35, 'Idle'); figs.founder = f; f.t.hand('R', 'open');
+  const f = crewFig('terence', 1.92, 0, -1.72, .1, 'Idle'); figs.founder = f; f.t.hand('R', 'open');
   const { mixer, act } = f.t;
   mixer.addEventListener('finished', ()=>{ act.Idle.reset().play(); act.Wave.crossFadeTo(act.Idle, .3, false); });
 }
@@ -1088,7 +1102,7 @@ function register(entry, objects){
 function hitBox(w,h,d,x,y,z,parent=room){ const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshBasicMaterial({ visible:false })); m.position.set(x,y,z); parent.add(m); return m; }
 
 const people = PEOPLE.map(p => register({ kind:'person', ...p, fig:figs[p.id], label:p.name }, [figs[p.id].root]));
-const FOCUS = { gamer:[1.55,.55,-.75], sleeper:[1.9,1.1,.9], scroller:[1.55,.25,1.45], pacer:[1.35,.3,1.15], founder:[.6,.3,1.55], shooter:[1.25,.35,1.1], chess:[1.2,.5,1.15], producer:[1.35,.35,.45], gardener:[.75,.35,1.3], artist:[.7,.45,1.25] };
+const FOCUS = { gamer:[1.55,.55,-.75], sleeper:[1.9,1.1,.9], scroller:[1.55,.25,1.45], pacer:[1.35,.3,1.15], founder:[-.15,.3,1.6], terdoo:[.45,.42,1.2], shooter:[1.25,.35,1.1], chess:[1.2,.5,1.15], producer:[1.35,.35,.45], gardener:[.75,.35,1.3], artist:[.7,.45,1.25] };
 
 register({ kind:'item', label:'Joseph’s laptop · play R208 Run', action:()=>runCtl.start() }, [gLaptop]);
 register({ kind:'item', label:'Movie night', title:'Movie night', eyebrow:'Object · crate',
@@ -1228,7 +1242,7 @@ function openPerson(p){
   active = p;
   $('cEyebrow').textContent = p.placeholder ? 'Member · placeholder' : 'Member · R208';
   $('cTitle').textContent = p.full || p.name; $('cRole').textContent = p.role;
-  $('cWhere').hidden = false; $('cWhereText').textContent = p.where;
+  $('cWhere').hidden = false; $('cWhereText').textContent = visits.where(p.id) || p.where;
   $('cBody').textContent = p.body; $('cLink').hidden = true;
   $('cMore').hidden = !p.off; $('cMoreText').textContent = p.off || '';
   const ul = $('cLinks'); ul.replaceChildren(); ul.hidden = !p.links;
@@ -1246,8 +1260,8 @@ function openPerson(p){
   const narrow = innerWidth/innerHeight < .8;
   // the focus offsets were set for a 36 degree lens; scale them for the wider one so people fill the frame the same
   let base = new THREE.Vector3(...FOCUS[p.id]);
-  // Dewan moves round the room, so the offset turns too: the quarter-turn of it that's most in front and still inside the walls
-  if (p.id === 'shooter'){ const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(p.fig.root.quaternion); let best = -9;
+  // Dewan moves round the room (and so does anyone on a visit), so the offset turns too: the quarter-turn of it that's most in front and still inside the walls
+  if (p.id === 'shooter' || p.fig.visit){ const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(p.fig.root.quaternion); let best = -9;
     for (let k = 0; k < 4; k++){ const o = new THREE.Vector3(...FOCUS.shooter).applyAxisAngle(walkUp, k*Math.PI/2), q = target.clone().add(o);
       const sc = (Math.abs(q.x) < W/2 - .3 && Math.abs(q.z) < D/2 - .3 ? 0 : -5) + o.clone().setY(0).normalize().dot(fw); if (sc > best){ best = sc; base = o; } } }
   const off = base.multiplyScalar((narrow ? 1.7 : 1)*Math.tan(THREE.MathUtils.degToRad(18))/Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
@@ -1334,11 +1348,12 @@ const ui = {
   status(html){ $('pStatus').innerHTML = html; },
   close(){ $('play').hidden = true; $('pBody').replaceChildren(); },
 };
+const MODE_HOST = { chess:'chess', cube:'pacer', plant:'gardener', run:'gamer', beat:'producer', photo:'shooter', sketch:'artist', meme:'scroller', words:'terdoo' };
 const modes = {
   current: null,
   start(m){
     if (this.current === m) return; if (this.current) this.stop(true);
-    quietCard(); this.current = m; document.body.classList.add('playing'); tip.hidden = true; setHover(null); banter.q.length = 0;
+    visits.begin(MODE_HOST[m.id]); quietCard(); this.current = m; document.body.classList.add('playing'); tip.hidden = true; setHover(null); banter.q.length = 0;
     if (m.lockCamera) controls.enabled = false; strictLimits(false); m.enter();
   },
   stop(keepView){
@@ -1364,7 +1379,7 @@ function makeSpeech(){
 }
 function say(id, text, secs = 3){ const f = figs[id]; if (!f.speech){ f.speech = makeSpeech(); room.add(f.speech.sprite); } f.speech.set(text); f.speechUntil = clockT + secs; }
 const ctx = { THREE, room, scene, camera, controls, renderer, mat, canvasTex, mergeGeometries, RoundedBoxGeometry, LITE, figs, rand, ui, say, el, toast, modes,
-  fly:(p, t, d, done)=>flyTo(p, t, d, done), now:()=>clockT, CHESS, bounds:ROOMBOX };
+  fly:(p, t, d, done)=>flyTo(p, t, d, done), now:()=>clockT, CHESS, bounds:ROOMBOX, ray:rayFrom };
 const chessCtl = createChess(ctx);
 register({ kind:'item', label:'Chess board · play Ebun', action:()=>chessCtl.invite() }, [chessCtl.board]);
 // the card's play button, for the people who have a game
@@ -1375,7 +1390,9 @@ register({ kind:'item', label:'Joshua’s plant · water it', action:()=>plantCt
 const runCtl = createRun(ctx, { game, celebrate, GAMER, laptop:gLaptop });
 const beatCtl = createBeat(ctx, { BEAT });
 register({ kind:'item', label:'Wright’s laptop · make a beat', action:()=>beatCtl.start() }, [figs.producer.lap]);
-const PLAY = { chess:['Play chess with Ebun', ()=>chessCtl.invite()], pacer:['Race Michael’s cube', ()=>cubeCtl.start('race')], gardener:['Water Joshua’s plant', ()=>plantCtl.start()],
+const wordsCtl = createWords(ctx, { desk:V(DESKS[1].x, .6, DESKS[1].z + .03) });
+register({ kind:'item', label:'Word tiles · play Terdoo', action:()=>wordsCtl.invite() }, [wordsCtl.board]);
+const PLAY = { terdoo:['Play words with Terdoo', ()=>wordsCtl.invite()], chess:['Play chess with Ebun', ()=>chessCtl.invite()], pacer:['Race Michael’s cube', ()=>cubeCtl.start('race')], gardener:['Water Joshua’s plant', ()=>plantCtl.start()],
   gamer:['Play Joseph’s game', ()=>runCtl.start()], producer:['Make a beat with Wright', ()=>beatCtl.start()],
   shooter:['Borrow Dewan’s camera', ()=>photoCtl.start()], artist:['Ask Will for a sketch', ()=>sketchCtl.start()],
   scroller:['Send Gbolahan a meme', ()=>modes.start(memeMode)], sleeper:['Try to wake them up', ()=>poke()], founder:['Ask Terence what’s next', ()=>askTerence()] };
@@ -1404,7 +1421,7 @@ function poke(){ const n = ++sleepPoke.n;
   if (n === 3) sleepPoke.sit = clockT; if (n >= 6) sleepPoke.n = 0; }
 // Terence: a line about what's going on
 const TERENCE = ['We’re building R208 one room at a time. You’re standing in the first one.', 'Race Michael on the cube. Michael claims 45 seconds. I don’t believe it.',
-  'Ebun talks a lot of trash at chess. Make Ebun eat those words.', 'Every person and thing in here is code. No model files.', 'Borrow Dewan’s camera and take a photo for the wall.'];
+  'Ebun talks a lot of trash at chess. Make Ebun eat those words.', 'Every person and thing in here is code. No model files.', 'Borrow Dewan’s camera and take a photo for the wall.', 'Terdoo is at the desk with the tiles. Keep an S in your pocket.'];
 let terenceI = 0; function askTerence(){ say('founder', TERENCE[terenceI++ % TERENCE.length], 3.6); }
 
 // people talk to each other now and then: a short exchange, the two of them looking at each other while it lasts
@@ -1419,6 +1436,8 @@ const BANTER = [
   [['pacer','Joshua, does the plant have a name?'], ['gardener','Kelechi. Be respectful.']],
   [['artist','Dewan, can I draw from your pizza photo?'], ['shooter','Only if you credit me.']],
   [['scroller','Who finished the last of the chin chin?'], ['founder','Not me.'], ['gamer','…not me either.']],
+  [['terdoo','Ebun, Saturday. Don’t be late.'], ['chess','I’ll bring the dictionary.']],
+  [['producer','Terdoo, you owe me a rematch.'], ['terdoo','Bring better vowels.']],
 ];
 const banter = { next:14, q:[] }, lookV = new THREE.Vector3();
 function talk(lines, looks){ const t = clockT, until = t + lines.length*2.8 + .4; lines.forEach(([id, text], i) => banter.q.push({ id, text, at:t + .3 + i*2.8 }));
@@ -1427,7 +1446,7 @@ function banterTick(t){
   if (banter.q.length){ if (t >= banter.q[0].at){ const b = banter.q.shift(); say(b.id, b.text, 2.6); } return; }
   if (t < banter.next) return; banter.next = t + 16 + rand()*18;
   if (modes.current || active) return;
-  const ex = BANTER[rand()*BANTER.length|0], ids = ex.map(l => l[0]), first = ids[0], other = ids.find(i => i !== first);
+  const ex = BANTER[rand()*BANTER.length|0], ids = ex.map(l => l[0]); if (ids.some(visits.busy)) return; const first = ids[0], other = ids.find(i => i !== first);
   talk(ex, ids.filter(i => i !== 'sleeper').map(i => [i, i === first ? other : first]));
 }
 // a look that gives way to a conversation: unless someone has you clicked, or a game is on, you look at who you're talking with
@@ -1456,6 +1475,29 @@ function quality(raw){
   if (pixelRatio > 1){ pixelRatio = 1; renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); }
   if (avg > 1/24) moon.castShadow = false;
 }
+// a hand over a board (chess or words): lean in (further for the far squares), the right hand comes to the piece, carries it across, and goes back
+function boardArm(f, A, mine, dt, lean){
+  const rp = A.rp, mv = !!A.piece && mine, q = f.root.quaternion, b = f.t.bones; f.rw ??= 0;
+  spring(f, 'rw', mv ? THREE.MathUtils.smoothstep(rp, .04, .28)*(1 - THREE.MathUtils.smoothstep(rp, .68, .92)) : 0, 14, dt);
+  f.t.hand('R', mv && rp > .22 && rp < .72 ? 'pinch' : 'relax');
+  if (f.rw > .002 && mv){
+    A.piece.updateWorldMatrix(true, false); A.piece.localToWorld(v3.set(0, A.piece.userData.top, 0));
+    const far = THREE.MathUtils.clamp((Math.hypot(v3.x - f.root.position.x, v3.z - f.root.position.z) - .36)/.26, 0, 1);
+    b.spine.rotateX((.26 + .22*far)*f.rw*lean); b.chest.rotateX((.06 + .1*far)*f.rw*lean);
+    f.t.reach('R', v3, Math.min(1, f.rw), dirOf(q, -1, -.4, -.3), dirOf(q, 0, -.55, 1), dirOf(q, 0, -1, 0), 'pinch'); }
+}
+// Dewan's hands on the camera; as it hangs (0..1) it drops on its strap and the hands let go
+function camHold(f, hang){
+  const camP = f.cam.parent, hold = Math.max(0, 1 - hang*1.5); camP.visible = true; camP.position.copy(f.camBase); camP.position.y -= .16*hang; f.cam.rotation.x = THREE.MathUtils.lerp(f.cam.rotation.x, 1.3, hang);
+  if ((hold > .5) !== f.grip){ f.grip = hold > .5; f.t.hand('L', f.grip ? 'grip' : 'relax'); f.t.hand('R', f.grip ? 'grip' : 'relax'); }
+  camGrip(f, hold);
+}
+function camGrip(f, hold){
+  if (hold < .01) return; f.cam.updateWorldMatrix(true, false); f.cam.getWorldQuaternion(dewQ);
+  const rt = dirOf(dewQ, 1, 0, 0), fw = dirOf(dewQ, 0, 0, 1), up = dirOf(dewQ, 0, 1, 0);
+  for (const [s,S] of [[1,'L'],[-1,'R']]){ f.cam.localToWorld(v3.set(s*.075, -.012, -.004));
+    f.t.reach(S, v3, hold, rt.clone().multiplyScalar(s).addScaledVector(up, -1.2), fw.clone().addScaledVector(rt, -s*.3), rt.clone().multiplyScalar(-s)); }
+}
 function animate(){
   const raw = clk.getDelta();
   quality(raw);
@@ -1467,7 +1509,7 @@ function animate(){
 
   // Joseph: games; arms up for a GG when someone takes Joseph's record
   // (while you play the game, Joseph sits back with the pad still and watches)
-  { const f = figs.gamer, c = t - celebrateAt, k = c < 1.6 ? Math.sin(Math.min(c/1.6,1)*Math.PI) : 0, on = active?.id === 'gamer', q = f.root.quaternion;
+  if (!figs.gamer.visit){ const f = figs.gamer, c = t - celebrateAt, k = c < 1.6 ? Math.sin(Math.min(c/1.6,1)*Math.PI) : 0, on = active?.id === 'gamer', q = f.root.quaternion;
     f.watch = (f.watch || 0) + ((runCtl.busy ? 1 : 0) - (f.watch || 0))*Math.min(1, dt*3);
     f.t.act.Game.timeScale = 1 - .85*f.watch;
     f.t.mixer.update(dt); f.t.tick(dt);
@@ -1489,7 +1531,7 @@ function animate(){
       s.material.opacity = p < .2 ? p/.2 : 1 - (p-.2)/.8; const sc = .08 + p*.12; s.scale.set(sc*2,sc,1); });
   }
   // Gbolahan: scrolls; now and then laughs at something, shoulders shaking and head tipping back
-  { const f = figs.scroller, on = active?.id === 'scroller', b = f.t.bones;
+  if (!figs.scroller.visit){ const f = figs.scroller, on = active?.id === 'scroller', b = f.t.bones;
     if (on) nextLol = Math.max(nextLol, t + 3);
     if (t > nextLol){ lolAt = t; nextLol = t + 6 + rand()*5; }
     const lk = t - lolAt < 1.4 ? Math.sin((t-lolAt)/1.4*Math.PI) : 0;
@@ -1501,14 +1543,16 @@ function animate(){
     if (t - lolAt < .05 && f.meme && clockT < f.meme.until) f.meme.until = Math.min(f.meme.until, t + 3);
   }
   // Michael: walks the line and turns at each end, working the cube the whole way; slows to a stop and looks up when clicked
-  { const f = figs.pacer, w = f.walk, held = cubeCtl.busy, on = active?.id === 'pacer' || held, A = f.t.act, b = f.t.bones, SPD = .42;
+  if (!figs.pacer.visit){ const f = figs.pacer, w = f.walk, held = cubeCtl.busy, on = active?.id === 'pacer' || held, A = f.t.act, b = f.t.bones, SPD = .42;
     const tgt = PACE[w.to]; v3.set(tgt.x - f.root.position.x, 0, tgt.z - f.root.position.z);
     const dist = v3.length();
-    f.spd += ((on || w.state === 'watch' ? 0 : SPD*(w.state === 'walk' ? Math.min(1, .35 + dist/.4) : .6)) - f.spd)*Math.min(1, dt*(on ? 6 : 3));
-    if (w.state === 'walk'){
+    f.spd += ((on || w.meet || w.state === 'watch' ? 0 : SPD*(w.state === 'walk' ? Math.min(1, .35 + dist/.4) : .6)) - f.spd)*Math.min(1, dt*(on ? 6 : 3));
+    if (w.meet){ turnTo(w, Math.atan2(w.meet.root.position.x - f.root.position.x, w.meet.root.position.z - f.root.position.z), dt*3); w.met = true; }
+    else if (w.met){ w.met = false; w.state = 'turn'; w.turnT = 0; w.yaw0 = w.yaw; }
+    else if (w.state === 'walk'){
       if (dist < .02){
         if (w.to === 'w'){ w.state = 'watch'; w.stay = t + 9 + rand()*5; w.said = 0; }
-        else { w.state = 'turn'; w.turnT = 0; w.yaw0 = w.yaw; w.to = w.to === 'b' ? (!w.watched && !held && rand() < .35 ? 'w' : 'a') : 'b'; w.watched = false; }
+        else { w.state = 'turn'; w.turnT = 0; w.yaw0 = w.yaw; w.to = w.to === 'b' ? (!w.watched && !held && !w.expect && rand() < .35 ? 'w' : 'a') : 'b'; w.watched = false; }
       }
       else { v3.multiplyScalar(Math.min(f.spd*dt, dist)/dist); f.root.position.x += v3.x; f.root.position.z += v3.z; }
     } else if (w.state === 'watch'){
@@ -1548,13 +1592,13 @@ function animate(){
     showTag(f.solvedTag, f, f.lookW < .2 ? lift : 0);
   }
   // Wright: the clip nods on the beat and taps a foot; its clock follows the screen's, so the nod lands on the kick
-  { const f = figs.producer, a = f.t.act.Laptop;
+  if (!figs.producer.visit){ const f = figs.producer, a = f.t.act.Laptop;
     a.time = beatCtl.clip(dt, a.getClip().duration); f.t.mixer.update(0); f.t.tick(dt);
     lookAt(f, camera.position, active?.id === 'producer' || clockT < beatCtl.lookUntil, dt);
   }
   // Joshua: tips the can every few seconds; drops fall into the pot, the new leaf perks up
   // (while you have the can, the plant mode sets canFree: the arm comes down and the head follows the can)
-  { const f = figs.gardener, cyc = (t % 7)/7, go = 1 - f.lookW, mine = plantCtl.busy, on = active?.id === 'gardener', q = f.root.quaternion, hold = 1 - (f.canFree || 0);
+  if (!figs.gardener.visit){ const f = figs.gardener, cyc = (t % 7)/7, go = 1 - f.lookW, mine = plantCtl.busy, on = active?.id === 'gardener', q = f.root.quaternion, hold = 1 - (f.canFree || 0);
     f.t.mixer.update(dt); f.t.tick(dt);
     plantG.leaves.rotation.z = .025*Math.sin(t*1.3);
     if (!mine){
@@ -1575,7 +1619,7 @@ function animate(){
     plantCtl.update(dt, t);
   }
   // Will: sketching; looks up at the room now and then
-  { const f = figs.artist, on = active?.id === 'artist', cyc = t % 9, up = cyc > 7.4 ? Math.sin((cyc-7.4)/1.6*Math.PI) : 0, draw = (1 - f.lookW)*(1 - up), sub = sketchCtl.subject;
+  if (!figs.artist.visit){ const f = figs.artist, on = active?.id === 'artist', cyc = t % 9, up = cyc > 7.4 ? Math.sin((cyc-7.4)/1.6*Math.PI) : 0, draw = (1 - f.lookW)*(1 - up), sub = sketchCtl.subject || (sketchCtl.busy ? null : f.model);
     f.t.act.Sketch.timeScale = draw > .3 || sketchCtl.drawing ? 1 : .15;
     f.t.mixer.update(dt); f.t.tick(dt);
     sketchCtl.update(dt);
@@ -1585,10 +1629,10 @@ function animate(){
   }
   // Dewan: walks between spots round the room and shoots what's there (the pizza, the chess, the plant, Joseph at the desk).
   // Lines up the shot, then the flash fires; when clicked the camera turns on you; when you borrow it, the hands are free
-  { const f = figs.shooter, on = active?.id === 'shooter', lend = photoCtl.busy, w = f.walk, A = f.t.act, sub = DSPOTS[w.i].at();
+  if (!figs.shooter.visit){ const f = figs.shooter, on = active?.id === 'shooter', lend = photoCtl.busy, w = f.walk, A = f.t.act, sub = w.guest ? w.guest.head.getWorldPosition(dewV) : DSPOTS[w.i].at();
     // something waiting to go on the wall: off to the board, round the plant
-    if (pinQ.length && w.state === 'shoot' && !on && !lend && !modes.current){ w.route = PIN_ROUTE.map(p => p.clone()); w.pin = true; w.state = 'walk'; toast('Dewan is pinning it up on the wall.'); }
-    if (w.state === 'shoot' && t > w.until && !on && !lend && !modes.current){ let j; do j = rand()*DSPOTS.length|0; while (j === w.i); w.i = j; w.state = 'walk'; }
+    if (pinQ.length && w.state === 'shoot' && !on && !lend && !w.guest && !modes.current){ w.route = PIN_ROUTE.map(p => p.clone()); w.pin = true; w.state = 'walk'; toast('Dewan is pinning it up on the wall.'); }
+    if (w.state === 'shoot' && t > w.until && !on && !lend && !w.guest && !modes.current){ let j; do j = rand()*DSPOTS.length|0; while (j === w.i); w.i = j; w.state = 'walk'; }
     let want = 0;
     if (w.state === 'walk' && !on && !lend){ const P = w.route?.length ? w.route[0] : DSPOTS[w.i].p; v3.set(P.x - f.root.position.x, 0, P.z - f.root.position.z); const d = v3.length();
       if (d < .03){ if (w.route?.length){ w.route.shift(); if (!w.route.length && w.pin) w.state = 'pinaim'; } else w.state = 'aim'; }
@@ -1621,10 +1665,7 @@ function animate(){
     const camP = f.cam.parent; camP.visible = f.lendK < .5; camP.position.copy(f.camBase); camP.position.y -= .16*hang;
     camP.getWorldPosition(v3); const pitch = THREE.MathUtils.clamp(Math.atan2(v3.y - sub.y, Math.hypot(sub.x - v3.x, sub.z - v3.z)), -.2, 1.0);
     f.cam.rotation.x = THREE.MathUtils.lerp(THREE.MathUtils.lerp(pitch, 1.3, hang), -.15, f.lookW) - .05*dip;
-    if (hold > .01){ f.cam.updateWorldMatrix(true, false); f.cam.getWorldQuaternion(dewQ);
-      const rt = dirOf(dewQ, 1, 0, 0), fw = dirOf(dewQ, 0, 0, 1), up = dirOf(dewQ, 0, 1, 0);
-      for (const [s,S] of [[1,'L'],[-1,'R']]){ f.cam.localToWorld(v3.set(s*.075, -.012, -.004));
-        f.t.reach(S, v3, hold, rt.clone().multiplyScalar(s).addScaledVector(up, -1.2), fw.clone().addScaledVector(rt, -s*.3), rt.clone().multiplyScalar(-s)); } }
+    camGrip(f, hold);
     if (w.state === 'pin'){ const T = w.pinT, k = T < .7 ? THREE.MathUtils.smoothstep(T/.7, 0, 1) : T < 1.4 ? 1 : 1 - THREE.MathUtils.smoothstep((T - 1.4)/.6, 0, 1);
       board.localToWorld(pinV.set(SLOTS[w.slot][0], SLOTS[w.slot][1] - .07, .05));
       f.t.reach('R', pinV, k, dewV.set(-1, 0, 0).applyQuaternion(f.root.quaternion).add(V(0, -1.2, 0)), PIN_UP, pinN.set(0, 0, -1).transformDirection(board.matrixWorld));   // palm flat on the board, fingers up
@@ -1632,31 +1673,29 @@ function animate(){
     lookAt(f, on || lend ? camera.position : pinning ? board.localToWorld(pinV.set(SLOTS[w.slot ?? 0][0], SLOTS[w.slot ?? 0][1], 0)) : sub, on || lend || pinning || w.state !== 'walk', dt);
   }
   // Ebunrere: thinks (strokes the beard), then leans in and moves a piece with the right hand; the board module decides which and when
-  { const f = figs.chess, on = active?.id === 'chess', A = chessCtl.anim, b = f.t.bones, a = f.t.act.Chess, q = f.root.quaternion, d = (x,y,z) => new THREE.Vector3(x,y,z).applyQuaternion(q);
+  if (!figs.chess.visit){ const f = figs.chess, on = active?.id === 'chess', A = chessCtl.anim, b = f.t.bones, a = f.t.act.Chess, q = f.root.quaternion, d = (x,y,z) => new THREE.Vector3(x,y,z).applyQuaternion(q);
     chessCtl.update(dt, on);
     a.time = chessCtl.clipT % a.getClip().duration; f.t.mixer.update(0); f.t.tick(dt);
-    const rp = A.rp, mv = !!A.piece;
-    // the reach: lean in (further for the far squares), the right hand comes to the piece, carries it across, and goes back to the knee
-    spring(f, 'rw', mv ? THREE.MathUtils.smoothstep(rp, .04, .28)*(1 - THREE.MathUtils.smoothstep(rp, .68, .92)) : 0, 14, dt);
-    f.t.hand('R', mv && rp > .22 && rp < .72 ? 'pinch' : 'relax');
-    if (f.rw > .002 && mv){
-      A.piece.updateWorldMatrix(true, false); A.piece.localToWorld(v3.set(0, A.piece.userData.top, 0));
-      const far = THREE.MathUtils.clamp((Math.hypot(v3.x - f.root.position.x, v3.z - f.root.position.z) - .36)/.26, 0, 1);
-      b.spine.rotateX((.26 + .22*far)*f.rw); b.chest.rotateX((.06 + .1*far)*f.rw);
-      f.t.reach('R', v3, Math.min(1, f.rw), d(-1, -.4, -.3), d(0, -.55, 1), d(0, -1, 0), 'pinch'); }
+    boardArm(f, A, !A.guest || !A.white, dt, 1);
     // looking up at you (the card is open, or Ebun is talking to you): the left hand settles on its knee while the head comes up
     const lw = f.t.look.amount();
     if (lw > .002){ b.shinL.getWorldPosition(v3); v3.y += .085*f.scale; f.t.reach('L', v3, lw, d(1, -.3, -.4), d(-.2, -.55, 1), d(0, -1, 0)); }
     lookAt(f, camera.position, on || A.lookUntil > t, dt);
   }
   // Terence: idles; waves once when clicked, after the camera has flown in, and turns to look at you
-  if (figs.founder){ const f = figs.founder, A = f.t.act, on = active?.id === 'founder';
+  if (!figs.founder.visit){ const f = figs.founder, A = f.t.act, on = active?.id === 'founder';
     f.onFor = on ? (f.onFor || 0) + dt : 0;
     if (on && !f.waved && f.onFor > .8){ const w = A.Wave; w.reset().setLoop(THREE.LoopOnce, 1); w.clampWhenFinished = true; w.play(); A.Idle.crossFadeTo(w, .25, false); f.waved = true; }
     if (!on) f.waved = false;
     f.t.mixer.update(dt); f.t.tick(dt);
     lookAt(f, camera.position, on, dt);
   }
+  // Terdoo: hands on the desk, then picks a tile off the rack and lays it; looks up when you click or sit down to play
+  if (!figs.terdoo.visit){ const f = figs.terdoo, on = active?.id === 'terdoo', A = wordsCtl.anim;
+    wordsCtl.update(dt, on); f.t.mixer.update(dt); f.t.tick(dt); boardArm(f, A, A.who === 0, dt, .8);
+    lookAt(f, camera.position, on || A.lookUntil > t, dt);
+  }
+  visits.update(dt, t);
   // the person you clicked turns to look at you and says their line
   for (const p of people){
     const f = p.fig;
@@ -1698,7 +1737,7 @@ function animate(){
     dustGeo.attributes.position.needsUpdate = true; }
   // screens at ~30fps
   screenAcc += dt;
-  if (screenAcc > 1/30){ if (!runCtl.busy) drawGame(screenAcc); drawMovie(t); drawPhone(screenAcc); drawBeat(t); screenAcc = 0; }
+  if (screenAcc > 1/30){ if (!runCtl.busy && !figs.gamer.visit) drawGame(screenAcc); drawMovie(t); drawPhone(screenAcc); drawBeat(t); screenAcc = 0; }
   gameLight.intensity = .45;
 
   // camera
@@ -1771,7 +1810,7 @@ const unitG = new THREE.PlaneGeometry(1, 1);
     bx.setFromObject(o); bx.getSize(sz); bx.getCenter(c);
     if (bx.min.y > .1 || sz.y < .2 || Math.min(sz.x, sz.z) < .25 || sz.x*sz.z > 4) continue;
     const m = new THREE.Mesh(unitG, aoM(padT, Math.min(.55, .3 + sz.y*.12))); m.rotation.x = -Math.PI/2; m.scale.set(sz.x*1.25 + .14, sz.z*1.25 + .14, 1);
-    m.position.set(c.x, .009, c.z); m.renderOrder = 1; room.add(m); } }
+    m.position.set(c.x, .009, c.z); m.renderOrder = 1; if (o.userData.moves) o.attach(m); else room.add(m); } }
 // along every wall: where it meets the floor and the ceiling, and up the corners
 const DOORZ = [-2.3, -1.34];
 for (const [nx, nz, L] of [[0,1,W], [0,-1,W], [1,0,D], [-1,0,D]]){
@@ -1855,6 +1894,21 @@ function groundTick(){
     f.blob.material.opacity = .62*k;
   }
 }
+
+/* ---------- visits: people join each other's games, sit with each other, and wander (room-visits.js) ---------- */
+let cubeG = null, padG = null;
+const visits = createVisits({ THREE, room, figs, W, D, rand, LITE, reduce, camera, modes, turnTo, dirOf, lookAt, chairs, BUNK, GARD, CHESS, cubeTurn, boardArm, camHold,
+  bunkA:bunkA.position, bunkB:bunkB.position, gamerChair:chair, words:wordsCtl, chess:chessCtl, cube:cubeCtl, sketch:sketchCtl, active:()=>active, now:()=>clockT,
+  cube2:()=>cubeG || (cubeG = makeCube()), pad2:()=>padG || (padG = makePad()), screen:k => (k === 'game' ? gLaptop : mLaptop).getWorldPosition(new THREE.Vector3()).add(V(0, .1, 0)),
+  laugh:()=>{ nextLol = Math.min(nextLol, clockT + .2); }, fridge:o=>{ fridgeOpen = o; },
+  chat(lines){ if (modes.current || banter.q.length) return; const ids = [...new Set(lines.map(l => l[0]))], acts = ids.map(i => figs[i].visit?.act).filter(Boolean);
+    if (new Set(acts).size > 1) return; banter.next = Math.max(banter.next, clockT + 9); talk(lines, ids.length > 1 ? [[ids[0], ids[1]], [ids[1], ids[0]]] : []); },
+  // who can get up and go (or, as a host, be joined) right now
+  free(id, host){ const f = figs[id];
+    switch (id){ case 'sleeper': return false; case 'shooter': return f.walk.state === 'shoot' && !pinQ.length && !photoCtl.busy; case 'pacer': return f.walk.state === 'walk' && !f.walk.meet && !cubeCtl.busy;
+      case 'chess': return host || !chessCtl.anim.piece; case 'terdoo': return host || !wordsCtl.anim.piece; case 'scroller': return host || clockT - lolAt > 2; case 'gamer': return !runCtl.busy && clockT - celebrateAt > 2;
+      case 'producer': return !beatCtl.busy; case 'gardener': return !plantCtl.busy; case 'artist': return !sketchCtl.busy; case 'founder': return !f.waved; default: return true; } },
+  ignore:[figs.gardener.can.parent], keepOff:[[chessCtl.board.position.x, chessCtl.board.position.z, .22], [pizza.position.x, pizza.position.z, .2], [bowl.position.x, bowl.position.z, .14], [-1.68, .35, .24]] });
 
 drawGame(0); drawMovie(0); drawPhone(0); drawBeat(0);
 requestAnimationFrame(animate);

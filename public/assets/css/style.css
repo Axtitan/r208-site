@@ -444,6 +444,8 @@ body{transition:background-color .45s,color .45s}
 /* ================= v12 — team slider (About: the people in the room) ================= */
 .team-track{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 64px)/3);gap:32px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;outline:none}
 .team-track::-webkit-scrollbar{display:none}
+@media (hover:hover) and (pointer:fine){.team-track{cursor:grab}}
+.team-track.is-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}.team-track.is-drag a{pointer-events:none}
 .team-track:focus-visible{outline:1px solid var(--signal);outline-offset:8px}
 .team-track .team-card{scroll-snap-align:start;display:flex;flex-direction:column;min-width:0}
 .team-track .t-photo{aspect-ratio:16/10;position:relative}

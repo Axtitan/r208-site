@@ -131,10 +131,10 @@ export function createChess(ctx){
     for (let s=0;s<128;s++){ if (s & 0x88) continue; const p = game.pos.b[s]; if (p){ const m = newPiece(p); sqPos(s, m.position); m.userData.sq = s; pieceAt[s] = m; } } }
 
   /* ---------- Ebun's hand: room-208.js reads this to lean in, pinch the piece and carry it ---------- */
-  const A = { piece:null, from:new V3(), to:new V3(), rp:0, lift:.05, landed:false, onLand:null, onDone:null, lookUntil:0 };
+  const A = { piece:null, from:new V3(), to:new V3(), rp:0, lift:.05, landed:false, onLand:null, onDone:null, lookUntil:0, white:true, guest:null };   // guest: whoever sits across and plays white
   function reach(m, onDone){
     const mesh = pieceAt[mFrom(m)], mover = game.pos.side;
-    Object.assign(A, { piece:mesh, rp:0, landed:false, onDone, lift: (mesh.userData.p & 7) === KNIGHT ? .07 : .05 });
+    Object.assign(A, { piece:mesh, rp:0, landed:false, onDone, white:mover === WHITE, lift: (mesh.userData.p & 7) === KNIGHT ? .07 : .05 });
     A.from.copy(mesh.position); sqPos(mTo(m), A.to);
     A.onLand = () => { const san = apply(m, mover); after(m, mover, san); };
   }
