@@ -160,11 +160,11 @@ export function createVisits(d){
           L(g => g === 'gamer' ? [['gamer','Half-time it. Trust me.'], ['producer','Okay. Okay! Keep that.']] : [[g,'More bass.'], ['producer','There’s always more bass.']], g => [['producer','Too much log drum?'], [g,'There’s no such thing.']]) ]); yield* rise(v); } },
     { id:'words', host:'terdoo', w:{ chess:10, founder:2, producer:1.6, pacer:1.2, artist:.8, gamer:.7, scroller:.7, shooter:.7, gardener:.7 }, where:'Across the desk from Terdoo, playing words.', ok:() => chairFree(chairs.find(c => c.id === 'desk2')),
       *run(v){ const c = chairs.find(c => c.id === 'desk2'); heldChair(v, c); yield* sit(v, { p:c.p.clone(), yaw:c.yaw, clip:'SitTable', depth:.29, push:.26, chair:c });
-        d.words.sit(v.id); v.look = () => null; v.reach = () => d.boardArm(v.f, d.words.anim, d.words.anim.who === 1, v.dt, .8);
+        d.words.sit(v.id); v.look = () => null; let wide = .72; v.reach = () => d.boardArm(v.f, d.words.anim, d.words.anim.who === 1, v.dt, .8, wide);
         yield* stay(v, 50 + rand()*20, null, [ L(g => g === 'chess' ? [['chess','No two-letter nonsense today.'], ['terdoo','They’re all real words, Ebun.']] : [[g,'Is that even a word?'], ['terdoo','Look it up. I’ll wait.']], g => [['terdoo','Sit. Saturday came early.'], [g,'Best of three.']]),
           L(g => [[g,'I only have vowels.'], ['terdoo','Skill issue.']], g => g === 'chess' ? [['chess','I’m three moves ahead of you.'], ['terdoo','Wrong game.']] : [['terdoo','Nice one. Annoying, but nice.'], [g,'Thank you, thank you.']]),
           L(g => [['terdoo','Twelve points. Write it down.'], [g,'I’m writing it down.']], g => [[g,'One more round?'], ['terdoo','Always one more round.']]) ]);
-        d.words.sit(null); yield* wait(v, 3, () => !(d.words.anim.piece && d.words.anim.who === 1)); v.reach = null; yield* rise(v); home(c); c.held = null; v.chair = null; } },
+        d.words.sit(null); yield* wait(v, 3, () => !(d.words.anim.piece && d.words.anim.who === 1)); wide = 0; yield* wait(v, .7); v.reach = null; v.f.wide = 0; yield* rise(v); home(c); c.held = null; v.chair = null; } },
     { id:'chess', host:'chess', w:{ scroller:10, founder:2, pacer:1.4, terdoo:1, gamer:.8, artist:.7, producer:.6, shooter:.6, gardener:.6 }, where:'On the floor opposite Ebun, playing white.',
       *run(v){ const f = fwd(d.CHESS.yaw); yield* sit(v, { p:V(d.CHESS.x + f.x*1.08, 0, d.CHESS.z + f.z*1.08), yaw:d.CHESS.yaw + Math.PI, clip:'Chess', depth:.14, secs:1.1 });
         d.chess.seat(v.id); v.reach = () => d.boardArm(v.f, d.chess.anim, d.chess.anim.white, v.dt, 1);

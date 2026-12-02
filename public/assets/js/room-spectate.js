@@ -62,7 +62,7 @@ export function createSpectate(d){
     const a = head(figs[v.host]), b = head(figs[v.id]), mid = a.clone().add(b).multiplyScalar(.5), flat = Math.hypot(a.x - b.x, a.z - b.z), k = v.act.id;
     if (view === 'close'){
       if (k === 'chess') return { C:chess.board.getWorldPosition(new V3()).setY(.03), x:.235, y:.185, elv:1.0, square:true };
-      if (k === 'words') return { C:words.board.getWorldPosition(new V3()), x:.2, y:.2, elv:1.3, yaw:0 };
+      if (k === 'words') return { C:words.board.getWorldPosition(new V3()), x:.215, y:.215, elv:1.35, yaw:0 };
       if (k === 'cube' && race.state){ const [p, q] = race.state.cubes.map(c => c.g.getWorldPosition(new V3())); return { C:p.clone().add(q).multiplyScalar(.5), x:p.distanceTo(q)/2 + .07, y:.13, elv:.3 }; }
       if (k === 'game') return { C:d.screen('game'), x:.3, y:.22, elv:.3 };
     }
@@ -120,9 +120,9 @@ export function createSpectate(d){
       for (let i = 0; i < w.sans.length; i += 2) moves += `<span><b>${i/2 + 1}.</b> ${w.sans[i]}${w.sans[i + 1] ? ' ' + w.sans[i + 1] : ''}</span> `;
       st = w.result ? (w.result === '1/2-1/2' ? `<b>Draw</b> · ${w.reason}. They’re setting up again.` : `<b>${w.result === '1-0' ? G : H} wins</b> · ${w.reason}. They’re setting up again.`) : !w.sans.length ? `${G} has white and goes first.` : `${w.check ? '<b>Check.</b> ' : ''}${who} ${w.moving ? 'is moving…' : 'to move.'}`;
     } else if (k === 'words'){
-      const w = words.watch(), rack = s => `<span class="rk">${w.racks[s].map(l => `<u>${l}</u>`).join('')}</span>`, line = (n, s) => `<div class="sp${!w.over && w.turn === s ? ' on' : ''}"><b>${n}</b>${rack(s)}<strong>${w.score[s]}</strong><em>${w.wins[s]}</em></div>`;
-      info = line(H, 0) + line(G, 1); moves = w.log.map(x => `<span><b>${x.who ? G : H}</b> ${x.words.join(' + ').toLowerCase()}${x.score ? ' ' + x.score : ''}</span> `).join('');
-      st = w.over ? (w.score[0] === w.score[1] ? '<b>A draw.</b>' : `<b>${w.score[0] > w.score[1] ? H : G} wins</b>, ${Math.max(...w.score)} to ${Math.min(...w.score)}.`) + ' They’re dealing again.' : `${w.turn ? G : H} ${w.moving ? 'is laying a word…' : 'is thinking…'} First to ${w.goal}, ${w.bag} left in the bag.`;
+      const w = words.watch(), rack = s => `<span class="rk">${w.racks[s].map(l => `<u>${l === '?' ? '&nbsp;' : l}</u>`).join('')}</span>`, line = (n, s) => `<div class="sp${!w.over && w.turn === s ? ' on' : ''}"><b>${n}</b>${rack(s)}<strong>${w.score[s]}</strong><em>${w.wins[s]}</em></div>`;
+      info = line(H, 0) + line(G, 1); moves = w.log.map(x => `<span><b>${x.who ? G : H}</b> ${x.words.join(' + ').toLowerCase()}${x.score ? ' ' + x.score : ''}${x.bingo ? ' <i>bingo</i>' : ''}</span> `).join('');
+      st = w.over ? (w.score[0] === w.score[1] ? '<b>A draw.</b>' : `<b>${w.score[0] > w.score[1] ? H : G} wins</b>, ${Math.max(...w.score)} to ${Math.min(...w.score)}.`) + ' They’re dealing again.' : `${w.turn ? G : H} ${w.moving ? 'is laying a word…' : 'is thinking…'} ${w.bag ? `${w.bag} tiles left in the bag.` : 'The bag is empty.'}`;
     } else if (k === 'cube'){
       const r = race.state; if (r){ const tm = x => x ? x.toFixed(1) + 's' : '–', line = (n, i) => `<div class="sp${r.phase === 'solve' && !r.done[i] ? ' on' : ''}${r.first === i ? ' won' : ''}"><b>${n}</b><strong>${r.phase === 'solve' || r.phase === 'rest' ? tm(r.time[i]) : '–'}</strong><small>best ${tm(r.best[i])}</small><em>${r.wins[i]}</em></div>`;
         info = line(H, 0) + line(G, 1); moves = r.scr.length ? `<span><b>Scramble</b> ${r.scr.map(note).join(' ')}</span>` : '';

@@ -169,10 +169,12 @@ export const CREW = {
     top:{ kind:'hoodie', cloth:'#e6dcc8', strings:'#8d4b2b' },
     legs:{ kind:'jogger', color:'#3a3638' }, shoes:{ kind:'sneaker', upper:'#f4f1ea', sole:'#e8e4dc', lace:'#cfcac2' } },
   // the rest of the Room, in the colours of the older figures they replace
-  joseph:{ name:'Joseph', height:1.778, skin:'#9a6440', iris:'#2e1c12', lip:'#8e4a3a', mouth:'grin', brow:.0036,
-    hair:{ kind:'afro', color:'#15110e', c:[0,1.625,-.045], r:[.12,.112,.116], bump:.024, n:230, cr:.14, hi:'#2b201a' },
-    top:{ kind:'hoodie', cloth:'#b8322c', strings:'#f3efe7' }, cans:{ color:'#1e1e22', ring:'#d6ff4b' },
-    legs:{ kind:'jogger', color:'#2e3742' }, shoes:{ kind:'sneaker', upper:'#e9e6de', sole:'#f1ede6', lace:'#d4cec4' } },
+// Joseph, from the character sheet: a plaid shirt with the sleeves rolled, headphones round the neck, slim charcoal jeans, white sneakers
+  joseph:{ name:'Joseph', height:1.778, skin:'#763e2c', iris:'#1d130d', lip:'#a8584c', lipLine:'#3c1a14', mouth:'flat', brow:.003, arch:.003, eyeH:.0105, headW:.0905, mole:[-.04,-.052],
+    hair:{ kind:'afro', color:'#17110f', c:[0,1.63,-.04], r:[.115,.118,.114], bump:.02, n:240, cr:.14, hi:'#2c221e' },
+    beard:{ kind:'chin', color:'#2e1a13', thick:.0012 },
+    top:{ kind:'camp', plaid:true, rolled:true, fit:.93, shirt:'#763e2c', v:1.318, vw:.04, open:true, pocket:true, phones:'#26262a' },
+    legs:{ kind:'plain', color:'#313132', w:.8 }, shoes:{ kind:'sneaker', upper:'#f7f6f3', sole:'#ecebe7', lace:'#d6d4d0' }, watch:'dark' },
   joshua:{ name:'Joshua', height:1.753, skin:'#a65e38', iris:'#2e1c12', lip:'#8a4b3a', lipLine:'#6e3a2c', mouth:'smile', brow:.0038,
     hair:{ kind:'afro', color:'#120f0e', c:[0,1.615,-.035], r:[.111,.1,.107], bump:.013, n:210, cr:.14, hi:'#2a201b' },
     beard:{ kind:'jaw', color:'#16110f', thick:.0016 },
@@ -220,12 +222,13 @@ const SLEEVES = {
 };
 TOPS.camp = [[.862,.158,.122],[.9,.154,.12],[.95,.15,.117],[1.0,.148,.116],[1.1,.151,.119],[1.2,.155,.12],[1.25,.158,.117],[1.29,.163,.11],[1.32,.163,.103],[1.345,.149,.093],[1.366,.123,.081],[1.38,.098,.071],[1.388,.079,.065],[NZ,.067,.061]];
 SLEEVES.camp = [[-.06,.024],[-.02,.053],[.05,.067],[.12,.0685],[.19,.0685],[.215,.066]];
+SLEEVES.rolled = [[-.06,.023],[-.02,.05],[.05,.0605],[.12,.0595],[.2,.058],[.27,.0565],[.31,.0545]];
 TOPS.hoodie = TOPS.bomber; TOPS.crew = TOPS.sweater; TOPS.tee = TOPS.polo;
 HEMS.hoodie = HEMS.bomber; HEMS.crew = HEMS.sweater; HEMS.tee = HEMS.polo;
 SLEEVES.hoodie = SLEEVES.bomber; SLEEVES.crew = SLEEVES.sweater; SLEEVES.tee = [[-.06,.022],[-.02,.05],[.05,.062],[.12,.063],[.19,.062],[.205,.06]];
 const SHOE = [[-.075,.034,.062],[-.058,.047,.08],[-.015,.053,.086],[.035,.056,.08],[.085,.059,.066],[.125,.06,.056],[.157,.057,.05],[.177,.05,.043],[.19,.038,.034],[.198,.021,.023],[.201,.006,.009]];
 const HL = [[0,.113],[.5,.111],[.8,.106],[1.0,.1],[1.12,.098],[1.22,.095],[1.28,.085],[1.33,.008],[1.5,.0],[1.6,-.015],[1.72,-.005],[1.85,-.012],[2.1,-.03],[2.5,-.065],[3.15,-.088]];   // hairline height by angle round the head
-const BEARD = { full:[[0,.66],[.38,.66],[.5,.55],[.7,.52],[.95,.44],[1.2,.26],[1.45,.06]], jaw:[[0,.73],[.38,.73],[.5,.7],[.75,.8],[.95,.78],[1.2,.6],[1.45,.16]], goatee:[[0,.7],[.36,.7],[.42,.78]] };   // where the beard starts, by angle round the face
+const BEARD = { full:[[0,.66],[.38,.66],[.5,.55],[.7,.52],[.95,.44],[1.2,.26],[1.45,.06]], jaw:[[0,.73],[.38,.73],[.5,.7],[.75,.8],[.95,.78],[1.2,.6],[1.45,.16]], goatee:[[0,.7],[.36,.7],[.42,.78]], chin:[[0,.85],[.5,.86],[.8,.9],[.95,.97]] };   // where the beard starts, by angle round the face
 
 export const buildMember = id => buildCharacter(CREW[id]);
 export const buildTerence = () => buildCharacter(CREW.terence);
@@ -239,8 +242,15 @@ export function buildCharacter(sp){
   const toon = (color, ol=1, o={}) => { const m = new THREE.MeshToonMaterial({ color, gradientMap:ramp, side:THREE.DoubleSide, toneMapped:false, ...o }); m.userData.ol = ol; return m; };
   const flat = (color, o={}) => { const m = new THREE.MeshBasicMaterial({ color, side:THREE.DoubleSide, toneMapped:false, ...o }); m.userData.ol = 0; return m; };
   const ribbed = (base, line, lw) => toon('#ffffff', 1, { map:ribs(base, line, lw) });
-  const cloth = camp ? printed(T) : T.knit ? ribbed(...T.knit) : T.stripe ? ribbed(T.cloth, T.stripe, .05) : toon(T.cloth), rib = casual ? ribbed(T.cloth, shade(T.cloth, .8), .3) : null;
+  const cloth = camp ? (T.plaid ? plaid() : printed(T)) : T.knit ? ribbed(...T.knit) : T.stripe ? ribbed(T.cloth, T.stripe, .05) : toon(T.cloth), rib = casual ? ribbed(T.cloth, shade(T.cloth, .8), .3) : null;
   // a print laid on by where the cloth sits at rest, so the body, sleeves and collar all share it and it stays put as they move
+  function plaid(){ const m = toon('#ffffff'), U = { tPrint:{ value:tex(256, 128, g=>{ g.fillStyle = '#fce2c3'; g.fillRect(0, 0, 256, 128); g.fillStyle = 'rgba(240,180,125,.32)'; g.fillRect(186, 0, 34, 128);
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = '#bb9a86'; g.fillRect(0, 30, 256, 52); g.fillStyle = '#a14f59'; g.fillRect(14, 0, 56, 128); g.fillStyle = '#938278'; g.fillRect(94, 0, 52, 128); }, true) } };
+    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+      sh.vertexShader = 'varying vec3 vPrP, vPrN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPrP = position; vPrN = normal;');
+      sh.fragmentShader = 'varying vec3 vPrP, vPrN;\nuniform sampler2D tPrint;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { vec2 k = vec2(.098, .056); diffuseColor.rgb *= mix(texture2D(tPrint, vPrP.zy/k).rgb, texture2D(tPrint, vec2(vPrP.x + .02, vPrP.y)/k).rgb, step(abs(vPrN.x), abs(vPrN.z)*1.15)); }`); };
+    m.customProgramCacheKey = () => 'crew-plaid'; return m; }
   function printed(T){ const m = toon('#ffffff'), U = { tPrint:{ value:tex(4, 4, g=>{ g.fillStyle = T.tint; g.fillRect(0, 0, 4, 4); }) } };
     new THREE.TextureLoader().load(new URL('../img/room/' + T.print, import.meta.url).href, t=>{ t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8; U.tPrint.value = t; });
     m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
@@ -252,7 +262,7 @@ export function buildCharacter(sp){
   const M = {
     skin:toon(sp.skin), head:toon('#ffffff', 1, { vertexColors:true }), skinDark:toon(shade(sp.skin, .55), 0), hair:sp.hair.hi ? toon('#ffffff', 1.15, { vertexColors:true }) : toon(sp.hair.color, 1.15),
     knit:cloth, band:T.band ? ribbed(...T.band) : T.rib ? ribbed(T.rib, shade(T.rib, .6), .3) : rib && K !== 'tee' ? rib : cloth, neck:rib, trim:T.trim ? ribbed(...T.trim) : cloth,
-    shirt:polo || casual ? cloth : toon(T.shirt, .8), collar:polo || casual || camp ? cloth : toon(T.collar, .8),
+    shirt:polo || casual ? cloth : toon(T.shirt, T.shirt === sp.skin ? 0 : .8), collar:polo || casual || camp ? cloth : toon(T.collar, .8),
     tie:!T.tie ? null : T.tie.stripe || T.tie.swirl ? toon('#ffffff', .8, { map:tieTex(T.tie) }) : toon(T.tie.base, .8),
     trousers:LG.stripe ? ribbed(LG.color, LG.stripe, .05) : toon(LG.color), cuff:ribbed(LG.color, shade(LG.color, .78), .3), side:toon(LG.side || '#ffffff', 0),
     skinFill:toon(sp.skin, 0), string:toon(T.strings || '#f0ece4', .6), aglet:toon('#c8c3ba', .5),
@@ -304,7 +314,7 @@ export function buildCharacter(sp){
   const rigid = n => { const g = new THREE.Group(); g.position.copy(BONES[n][0]).negate(); bones[n].add(g); return g; };   // children use rest-pose world coordinates
 
   // ---------- top: body and sleeves, with hem bands and cuffs where the garment has them ----------
-  const TS = resample(TOPS[K]), ty = TS.map(r=>r[0]), trx = TS.map(r=>r[1]), trz = TS.map(r=>r[2]);
+  const TS = resample(T.fit ? TOPS[K].map(([y,a,b])=>{ const f = lerp(T.fit, 1, sst(1.26,1.36,y)); return [y, a*f, b*f]; }) : TOPS[K]), ty = TS.map(r=>r[0]), trx = TS.map(r=>r[1]), trz = TS.map(r=>r[2]);
   const surfZ = (x,y) => { const rx = interp(y,ty,trx), rz = interp(y,ty,trz); return rz*Math.max(0, 1 - (Math.abs(x)/rx)**TE)**(1/TE); };
   const wt = y => { const a = sst(.96,1.06,y), b = sst(1.12,1.26,y); return { hips:1-a, spine:a*(1-b), chest:b }; };
   // a point on the garment at angle a round the body (0 at the left side, PI/2 at the front) and height y, and the surface normal there
@@ -316,14 +326,14 @@ export function buildCharacter(sp){
   sw.loft(TS.map(([y,rx,rz])=>ring(v(0,y,0), rx, rz, NA, [X,Z], TE).map((p,i)=>casual && p.y > yIn(A(i)) ? tP(A(i), yIn(A(i))) : camp && y < .95 ? p.setY(p.y + .05*Math.cos(A(i))**2*(.95 - y)/.088) : p)), TS.map(([y])=>wt(y)), { cap:[true,false], urep:T.stripe ? 40 : 28 });
   if (HEM) bands.loft(HEM.map(([y,rx,rz])=>ring(v(0,y,0), rx, rz, 48, [X,Z], TE)), HEM.map(([y])=>wt(y)), { cap:[true,false], urep:72 });
   for (const [s,S] of SIDES){
-    const rows = resample(SLEEVES[K], 3, 1), rg = (t, r, f) => ring(armPt(s,t), r, r, 20, [Z, armOut(s)], 2, f);
+    const rows = resample(SLEEVES[T.rolled ? 'rolled' : K], 3, 1), rg = (t, r, f) => ring(armPt(s,t), r, r, 20, [Z, armOut(s)], 2, f);
     const wa = t => { const c = .5*(1 - sst(-.02,.08,t)), e = sst(.21,.32,t); return { chest:c, ['upper_arm'+S]:(1-c)*(1-e), ['forearm'+S]:(1-c)*e }; };
     const fold = (t,a) => knitted ? 1 + .02*Math.sin(t*80 + 1.5*Math.sin(a*2 + s))*sst(.33,.41,t)*(1 - sst(.425,.435,t)) : 1;
     (vest ? slv : sw).loft(rows.map(([t,r])=>rg(t, r, a=>fold(t,a))), rows.map(([t])=>wa(t)), { urep:T.stripe ? 12 : 9 });
     if (vest){ const AH = [[-.016,.049],[-.012,.054],[.008,.0555],[.012,.051]]; bands.loft(AH.map(([t,r])=>rg(t,r)), AH.map(([t])=>wa(t)), { urep:22 }); }
     if (knitted){ const CF = K === 'bomber' || K === 'hoodie' ? [[.43,.047],[.438,.05],[.48,.049],[.487,.045]] : [[.43,.046],[.438,.049],[.48,.048],[.487,.044]]; (vest ? cuffs : bands).loft(CF.map(([t,r])=>rg(t,r)), { ['forearm'+S]:1 }, { urep:22 }); }
     if (suit) cuffs.loft([[.446,.041],[.45,.043],[.474,.043],[.478,.041]].map(([t,r])=>rg(t,r)), { ['forearm'+S]:1 });       // shirt cuff below the jacket sleeve
-    if (short){ const SB = camp ? [[.186,.0655],[.191,.0692],[.212,.0692],[.217,.0655]] : [[.176,.059],[.181,.0625],[.2,.0625],[.205,.059]]; bands.loft(SB.map(([t,r])=>rg(t,r)), SB.map(([t])=>wa(t)), { urep:22 });   // short sleeve hem, then bare arms
+    if (short){ const SB = T.rolled ? [[.277,.055],[.282,.0635],[.306,.0655],[.334,.0625],[.34,.05]] : camp ? [[.186,.0655],[.191,.0692],[.212,.0692],[.217,.0655]] : [[.176,.059],[.181,.0625],[.2,.0625],[.205,.059]]; bands.loft(SB.map(([t,r])=>rg(t,r)), SB.map(([t])=>wa(t)), { urep:22 });   // short sleeve hem, then bare arms
       const AR = resample([[.17,.04],[.24,.037],[.3,.034],[.38,.032],[.45,.029],[.495,.028]], 2, 1);
       arms.loft(AR.map(([t,r])=>ring(armPt(s,t), r*lerp(bulk, 1.02, sst(.3,.48,t)), r*.92*lerp(bulk, 1.02, sst(.3,.48,t)), 16, [Z, armOut(s)])), AR.map(([t])=>{ const e = sst(.22,.32,t); return { ['upper_arm'+S]:1-e, ['forearm'+S]:e }; })); }
   }
@@ -386,7 +396,7 @@ export function buildCharacter(sp){
     const prowPt = (x, y) => v(x, y, surfZ(x,y) + .004);
     if (!polo){ const prow = y => { const o = [], w = vf(y) + .003; for (let i=0;i<13;i++) o.push(prowPt(lerp(-w, w, i/12), y)); return o; };
       shirt.grid(Array.from({ length:14 }, (_,j)=>prow(lerp(VY0 - .004, NZ, j/13))), {}); }
-    const F0 = camp ? .42 : open ? .26 : .1, NR = .049*(sp.neck || 1), [fx0, fy0] = camp ? [.07, 1.308] : open ? [.034, 1.338] : polo ? [.02, 1.352] : [.024, 1.347];
+    const F0 = T.rolled ? .34 : camp ? .42 : open ? .26 : .1, NR = .049*(sp.neck || 1), [fx0, fy0] = T.rolled ? [.06, 1.32] : camp ? [.07, 1.308] : open ? [.034, 1.338] : polo ? [.02, 1.352] : [.024, 1.347];
     for (const [s] of SIDES){
       const rows = [];                                // collar leaf: folds over the stand, its point lies beside the knot, its outer edge runs along the band
       for (let i=0;i<=24;i++){ const u = i/24, w = Math.min(1, u/.3), ph = F0 + (Math.PI - F0)*u, P0 = v(s*NR*Math.sin(ph), ytop(ph), .01 + NR*Math.cos(ph));
@@ -399,7 +409,7 @@ export function buildCharacter(sp){
       B.add(M.ink, curve(rows[0].filter(p=>p.y < fy0 + .019).map(p=>lift(p)).concat(rows.slice(1, 9).map(r=>lift(r[6]))), .0011, 24));   // inside edge to the point, then out along the band
       if (polo) continue;
       if (camp){                                      // piping on the leaf, and the front edges turned back beside the open V
-        B.add(M.pipe, curve(rows.slice(0, 13).map(r=>lift(r[6], .0004)), .0024, 28));
+        B.add(T.pipe ? M.pipe : M.ink, curve(rows.slice(0, 13).map(r=>lift(r[6], .0004)), T.pipe ? .0024 : .0011, 28));
         const fr = Array.from({ length:13 }, (_,j)=>{ const y = lerp(VY0 - .012, 1.372, j/12); return [0,.5,1].map(u=>{ const x = vf(y) - .001 + .02*u; return v(s*x, y, surfZ(x, y) + .0075 - .004*u*u); }); });
         B.add(M.collar, new Geo().grid(fr, {}).build(false)).add(M.ink, curve(fr.map(r=>lift(r[0], .0012)), .0012, 20)).add(M.ink, curve(fr.map(r=>lift(r[2], .001)), .0009, 20));
         continue; }
@@ -434,7 +444,7 @@ export function buildCharacter(sp){
     if (camp){ const uy = u => 1.35 + .046*u*u, sk = [], edge = [];
       for (let j=0;j<=5;j++) sk.push([-1,-.75,-.5,-.25,0,.25,.5,.75,1].map(u=>{ const y = lerp(uy(u), 1.4, j/5), x = .043*u; return v(x, y, surfZ(x, Math.min(y, NZ)) + .0052); }));
       for (const q of sk[0]) edge.push(lift(q, .001));
-      B.add(M.skinFill, new Geo().grid(sk, {}).build(false)).add(M.ink, curve(edge, .0011, 24)); }
+      B.add(M.skinFill, new Geo().grid(sk, {}).build(false)); if (T.shirt !== sp.skin) B.add(M.ink, curve(edge, .0011, 24)); }
     if (polo){                                        // polo placket with two buttons
       const rows = [1.29, 1.31, 1.33, 1.35, 1.37, 1.382].map(y=>[-1,-.5,0,.5,1].map(u=>onT(.012*u, y, .0032)));
       B.add(M.knit, new Geo().grid(rows, {}).build(false));
@@ -503,11 +513,12 @@ export function buildCharacter(sp){
     const ys = Array.from({ length:16 }, (_,j)=>lerp(VY0 - .004, .885, j/15));
     for (const x of [-.014, .014]) TB.add(M.ink, curve(ys.map(y=>onT(x, y, .0012)), .001, 24));
     for (let y = VY0 - .03; y > .9; y -= .058) TB.add(M.button, ...disc(.0046, 0, y, .0022)).add(M.ink, ...disc(.0012, 0, y, .0034));
-    const pz = surfZ(0, 1.29) + .011, cm = toon(T.chain, .3), cord = s => [v(s*.058, 1.386, surfZ(.058, 1.386) + .004), v(s*.044, 1.362, surfZ(.044, 1.362) + .0095), v(s*.022, 1.325, surfZ(.022, 1.325) + .0075), v(s*.003, 1.293, pz)];
+    if (T.pocket){ const pk = [[.048,1.262],[.048,1.196],[.0555,1.186],[.0845,1.186],[.092,1.196],[.092,1.262],[.048,1.262]].map(([x,y])=>onT(x, y, .0014)); for (let k=0;k<6;k++) TB.add(M.ink, curve([pk[k], pk[k].clone().lerp(pk[k+1], .5), pk[k+1]], .0009, 6)); TB.add(M.ink, curve([.048,.06,.07,.08,.092].map(x=>onT(x, 1.25, .0014)), .0008, 8)); }
+    if (T.chain){ const pz = surfZ(0, 1.29) + .011, cm = toon(T.chain, .3), cord = s => [v(s*.058, 1.386, surfZ(.058, 1.386) + .004), v(s*.044, 1.362, surfZ(.044, 1.362) + .0095), v(s*.022, 1.325, surfZ(.022, 1.325) + .0075), v(s*.003, 1.293, pz)];
     for (const [s] of SIDES) TB.add(cm, curve(cord(s), .0017, 20));
     const gold = toon('#c89445', .5), gem = toon('#3b3b40', .6), at = y => mx(v(0, y, pz));
     TB.add(gold, new THREE.TorusGeometry(.0042, .0012, 6, 14), at(1.288)).add(gold, new THREE.CylinderGeometry(.0068, .0068, .006, 12), at(1.28))
-      .add(gem, new THREE.CylinderGeometry(.0062, .0066, .028, 6), at(1.263)).add(gem, new THREE.ConeGeometry(.0066, .012, 6), mx(v(0, 1.243, pz), 1, qa(X, Math.PI)));
+      .add(gem, new THREE.CylinderGeometry(.0062, .0066, .028, 6), at(1.263)).add(gem, new THREE.ConeGeometry(.0066, .012, 6), mx(v(0, 1.243, pz), 1, qa(X, Math.PI))); }
     TB.add(M.ink, curve([-1,-.5,0,.5,1].map(u=>v(.09*u, 1.318, -surfZ(.09*u, 1.318) - .0028)), .0011, 12));   // the yoke seam across the back
   }
   if (K === 'bomber'){                                // centre zip, welt pockets
@@ -553,7 +564,7 @@ export function buildCharacter(sp){
     const tb = BEARD[bd.kind], th = Math.abs(Math.atan2(n.x, n.z)), end = tb[tb.length-1][0];
     let m = sst(-.015, .015, -n.y - interp(th, tb.map(r=>r[0]), tb.map(r=>r[1])))*(1 - sst(end - .05, end + .02, th));
     if (bd.kind === 'goatee') m *= 1 - sst(.9, .96, -n.y);   // stays on the front of the chin
-    if (bd.kind !== 'goatee' && n.z > .3){ const ax = Math.abs(p.x), top = MY + (bd.kind === 'full' ? .017 : .011) - .006*(ax/.034)**2;   // moustache
+    if (bd.kind !== 'goatee' && bd.kind !== 'chin' && n.z > .3){ const ax = Math.abs(p.x), top = MY + (bd.kind === 'full' ? .017 : .011) - .006*(ax/.034)**2;   // moustache
       m = Math.max(m, (1 - sst(.03, .037, ax))*sst(MY + .003, MY + .006, p.y)*(1 - sst(top - .002, top + .002, p.y))); }
     return m; };
   const EX = .049, lids = [];
@@ -592,6 +603,7 @@ export function buildCharacter(sp){
     ng.computeVertexNormals(); B.add(M.skin, ng);
     const NL = [[.97,-.3],[.93,-.6],[.72,-.8],[.5,-.66],[.3,-.8],[0,-.87]];
     B.add(M.ink, curve(NL.map(([x,y])=>[-x,y]).concat(NL.slice(0,-1).reverse()).map(([xs,ys])=>noseAt(xs, ys, Math.sqrt(Math.max(0, 1 - xs*xs - ys*ys))).add(v(0, -.0004, .0013))), .0015, 32));    // the drawn line under the nose and round the nostrils
+    if (sp.mole){ const [x, y] = sp.mole; B.add(M.ink, sph(8,6), mx(v(x, EY + y, headZ(x, EY + y)), .0021)); }
     if (sp.mouth === 'flat'){                         // closed, with full lips
       B.add(M.lips, sph(16,10), mx(v(0, MY + .0055, headZ(0, MY + .0055) - .0015), [.026,.0062,.0055]));
       B.add(M.lips, sph(16,10), mx(v(0, MY - .0085, headZ(0, MY - .0085) - .0015), [.023,.0085,.0068]));

@@ -1524,8 +1524,12 @@ function quality(raw){
   if (pixelRatio > 1){ pixelRatio = 1; renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); }
   if (avg > 1/24) moon.castShadow = false;
 }
+// the hands resting further apart, clear of a board between them
+const wideQ = new THREE.Quaternion(), wideE = new THREE.Euler();
+function wideArm(f, S, k){ const s = S === 'L' ? k : -k; f.t.bones['upper_arm' + S].quaternion.premultiply(wideQ.setFromEuler(wideE.set(0, .27*s, .17*s))); }
 // a hand over a board (chess or words): lean in (further for the far squares), the right hand comes to the piece, carries it across, and goes back
-function boardArm(f, A, mine, dt, lean){
+function boardArm(f, A, mine, dt, lean, wide){
+  if (wide !== undefined){ f.wide = THREE.MathUtils.damp(f.wide || 0, wide, 6, dt); wideArm(f, 'L', f.wide); wideArm(f, 'R', f.wide); }
   const rp = A.rp, mv = !!A.piece && mine, q = f.root.quaternion, b = f.t.bones; f.rw ??= 0;
   spring(f, 'rw', mv ? THREE.MathUtils.smoothstep(rp, .04, .28)*(1 - THREE.MathUtils.smoothstep(rp, .68, .92)) : 0, 14, dt);
   f.t.hand('R', mv && rp > .22 && rp < .72 ? 'pinch' : 'relax');
@@ -1702,7 +1706,7 @@ function animate(){
   }
   // Terdoo: hands on the desk, then picks a tile off the rack and lays it; looks up when you click or sit down to play
   if (!figs.terdoo.visit){ const f = figs.terdoo, on = active?.id === 'terdoo', A = wordsCtl.anim;
-    wordsCtl.update(dt, on); f.t.mixer.update(dt); f.t.tick(dt); boardArm(f, A, A.who === 0, dt, .8);
+    wordsCtl.update(dt, on); f.t.mixer.update(dt); wideArm(f, 'L', .6); f.t.tick(dt); boardArm(f, A, A.who === 0, dt, .8);
     lookAt(f, camera.position, on || A.lookUntil > t, dt);
   }
   visits.update(dt, t); spectate.update(dt); watchBtn();
