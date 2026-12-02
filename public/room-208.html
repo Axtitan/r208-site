@@ -74,7 +74,7 @@ button{font:inherit;color:inherit}
 .hint{font-family:var(--f-mono);font-size:11px;letter-spacing:.04em;color:var(--steel);text-align:right;flex:none;width:min(260px,30vw);line-height:1.5;transition:opacity .6s}
 .hint b{color:var(--paper);font-weight:500}
 .hint.gone{opacity:0}
-/* Dewan's camera: a viewfinder over the room, a white flash on the shutter, the prints in the panel */
+/* the room's camera: a viewfinder over the room, a white flash on the shutter, the prints in the panel */
 .vf{position:fixed;inset:12%;z-index:4;pointer-events:none;border:1px solid rgba(255,255,255,.35);
   background:linear-gradient(#fff,#fff) top left/26px 2px,linear-gradient(#fff,#fff) top left/2px 26px,linear-gradient(#fff,#fff) top right/26px 2px,linear-gradient(#fff,#fff) top right/2px 26px,
   linear-gradient(#fff,#fff) bottom left/26px 2px,linear-gradient(#fff,#fff) bottom left/2px 26px,linear-gradient(#fff,#fff) bottom right/26px 2px,linear-gradient(#fff,#fff) bottom right/2px 26px;background-repeat:no-repeat}
@@ -252,9 +252,11 @@ body.playing .bottom,body.playing .hint{display:none}
 </header>
 <nav class="zones" id="zones" aria-label="Go to a spot in the room">
   <button class="zone" type="button" data-zone="overview" aria-pressed="true">Overview</button>
+  <button class="zone" type="button" data-zone="whole" aria-pressed="false">Whole room</button>
   <button class="zone" type="button" data-zone="bunks" aria-pressed="false">Bunks</button>
   <button class="zone" type="button" data-zone="desks" aria-pressed="false">Desks</button>
   <button class="zone" type="button" data-zone="chess" aria-pressed="false">Chess</button>
+  <button class="zone" type="button" data-zone="kitchen" aria-pressed="false">Kitchen</button>
   <button class="zone" type="button" data-zone="door" aria-pressed="false">Door</button>
   <button class="zone" type="button" data-zone="window" aria-pressed="false">Window</button>
 </nav>
@@ -264,7 +266,7 @@ body.playing .bottom,body.playing .hint{display:none}
     <h2>In the room</h2>
     <ul id="roster"></ul>
   </nav>
-  <p class="hint" id="hint"><b>Drag</b> to look around · <b>scroll</b> to zoom<br><b>WASD</b> or <b>click the floor</b> to move<br><b>Click</b> people and things in the room</p>
+  <p class="hint" id="hint"><b>Drag</b> to look around · <b>scroll out</b> for the whole room<br><b>WASD</b> or <b>click the floor</b> to move<br><b>Click</b> people and things in the room</p>
 </footer>
 
 <aside class="card" id="card" hidden aria-live="polite">

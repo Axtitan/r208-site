@@ -11,6 +11,7 @@ import { createRun } from './room-mode-run.js';
 import { createBeat } from './room-mode-beat.js';
 import { createWords } from './room-mode-words.js';
 import { createVisits } from './room-visits.js';
+import { createKitchen } from './room-kitchen.js';
 import { createPhoto, createSketch } from './room-extras.js';
 
 // canvas textures use the brand fonts, so wait for them (briefly) before drawing
@@ -70,10 +71,10 @@ const PEOPLE = [
     says:'just one more scroll…',
     links:[ ['LinkedIn','https://www.linkedin.com/in/gbolahan-adeola-2718b1387'] ] },
   { id:'shooter', name:'Dewan', full:'Dewan Rotshak', role:'Brand Designer',
-    where:'Somewhere in the room with the camera out: the pizza, the chess game, the plant, whatever makes a good shot for a mood board.',
+    where:'Behind the counter in the kitchenette, cooking. Ask what it is. Don’t always believe the answer.',
     body:'Three years of brand design, treated as the problem of representation: not just a good-looking identity, but the design a brand actually needs to stand out in its market.',
     off:'Video games, football, cooking and exploring new places. Into content creation, photography, illustration and art.',
-    says:'hold on, the lighting is perfect',
+    says:'taste this. be honest.',
     links:[ ['LinkedIn','https://www.linkedin.com/in/rotshak-dewan-24b18037b/'], ['Instagram','https://www.instagram.com/dewan_3d/'],
             ['GitHub','https://github.com/Dewan3d'], ['Behance','https://www.behance.net/sharkimagery_designs'] ] },
   { id:'chess', name:'Ebunrere', full:'Ebunrere Adebanjo', role:'Full-Stack Developer · Sales',
@@ -130,8 +131,8 @@ function viewFov(){ const a = innerWidth/innerHeight; return THREE.MathUtils.cla
 const camera = new THREE.PerspectiveCamera(viewFov(), innerWidth/innerHeight, .05, 40);
 
 // home: up in the front-right corner by the door side, looking across the whole room
-const HOME_POS = new THREE.Vector3(2.7, 2.02, 2.3);
-const HOME_TARGET = new THREE.Vector3(-0.5, 0.62, -0.8);
+const HOME_POS = new THREE.Vector3(2.72, 2.1, 4.1);
+const HOME_TARGET = new THREE.Vector3(-.95, 0.58, .1);
 function homePos(){ return HOME_POS.clone(); }
 camera.position.copy(homePos());
 
@@ -139,10 +140,14 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME_TARGET);
 controls.enableDamping = true; controls.dampingFactor = .08;
 controls.enablePan = false; controls.rotateSpeed = .6; controls.zoomSpeed = .8;
-const LIMITS = { minD:.7, maxD:7, minP:.3, maxP:1.52, minA:-Infinity, maxA:Infinity };   // the walls do the rest (keepInside)
+const LIMITS = { minD:.7, minP:.3, maxP:1.52, minA:-Infinity, maxA:Infinity };   // the walls do the rest (keepInside)
+// far enough back to see the whole room in the frame, whatever its shape
+function fitD(){ const v = THREE.MathUtils.degToRad(camera.fov/2), h = Math.atan(Math.tan(v)*camera.aspect); return Math.min(17, (camera.aspect < 1 ? 4.85 : 4.5)/Math.sin(Math.min(v, h))); }
+let strict = true;                                        // looking round the room (not at someone, and not in a game)
 function strictLimits(on){
+  strict = on;
   controls.minDistance = on ? LIMITS.minD : .6;
-  controls.maxDistance = on ? LIMITS.maxD : 6;
+  controls.maxDistance = on ? fitD() : 6;
   controls.minPolarAngle = on ? LIMITS.minP : .05;
   controls.maxPolarAngle = on ? LIMITS.maxP : 2.4;
   controls.minAzimuthAngle = on ? LIMITS.minA : -Infinity;
@@ -210,8 +215,11 @@ const tagV = new THREE.Vector3();
 function bubbleK(p, lo = .2){ return THREE.MathUtils.clamp(camera.position.distanceTo(p)*.3*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/Math.tan(THREE.MathUtils.degToRad(25)), lo, .95); }
 
 /* ---------- room shell ---------- */
-const W = 6, D = 5.2, H = 2.4;
+// the back wall is at -D/2 and the front wall at ZF: the room was D deep before the kitchenette went in
+const W = 6, D = 5.2, H = 2.4, GROW = 1.8, ZF = D/2 + GROW, DL = D + GROW, ZC = GROW/2;
 const room = new THREE.Group(); scene.add(room);
+// each wall and the ceiling is its own group, so whatever stands between you and the room can drop away when you step back from it (wallsTick)
+const WALL = {}; for (const k of ['N','S','E','W','roof']) room.add(WALL[k] = new THREE.Group());
 
 // furniture that never moves: its meshes merged by material, so the room costs a few dozen draw calls instead of hundreds
 function bake(g){
@@ -244,14 +252,14 @@ const floorT = canvasTex(1024,1024,(g,w,h)=>{
   g.strokeStyle = '#a3887b'; g.lineWidth = 5;
   for (let i=0;i<=n;i++){ g.beginPath(); g.moveTo(i*s,0); g.lineTo(i*s,h); g.stroke(); g.beginPath(); g.moveTo(0,i*s); g.lineTo(w,i*s); g.stroke(); }
 });
-floorT.tex.wrapS = floorT.tex.wrapT = THREE.RepeatWrapping; floorT.tex.repeat.set(W/3.6, D/3.6);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(W,D), mat(0xffffff,{ map:floorT.tex, roughness:.34 }));
-floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; room.add(floor);
+floorT.tex.wrapS = floorT.tex.wrapT = THREE.RepeatWrapping; floorT.tex.repeat.set(W/3.6, DL/3.6);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(W,DL), mat(0xffffff,{ map:floorT.tex, roughness:.34 }));
+floor.rotation.x = -Math.PI/2; floor.position.z = ZC; floor.receiveShadow = true; room.add(floor);
 
 // diorama base with a thin signal edge
-add(room, at(box(W+.36,.26,D+.36,mat(0x141412)), -.06,-.134,-.06));   // top sits just under the floor (no z-fighting)
+add(room, at(box(W+.36,.26,DL+.36,mat(0x141412)), -.06,-.134,ZC-.06));   // top sits just under the floor (no z-fighting)
 const edge = glow(LIME);
-add(room, at(box(W+.36,.012,.012,edge), -.06,-.02,D/2+.121), at(box(.012,.012,D+.36,edge), W/2+.121,-.02,-.06));
+add(room, at(box(W+.36,.012,.012,edge), -.06,-.02,ZF+.121), at(box(.012,.012,DL+.36,edge), W/2+.121,-.02,ZC-.06));
 
 // plaster walls: warm peach above a painted grey dado; two big windows in the back wall
 const plasterT = canvasTex(256,256,(g,w,h)=>{ g.fillStyle = '#ffffff'; g.fillRect(0,0,w,h);
@@ -263,37 +271,37 @@ const backShape = new THREE.Shape();
 backShape.moveTo(-W/2-.12,0); backShape.lineTo(W/2+.12,0); backShape.lineTo(W/2+.12,H); backShape.lineTo(-W/2-.12,H); backShape.lineTo(-W/2-.12,0);
 for (const w of WINS){ const p = new THREE.Path(); p.moveTo(w.x-w.w/2,WY0); p.lineTo(w.x+w.w/2,WY0); p.lineTo(w.x+w.w/2,WY1); p.lineTo(w.x-w.w/2,WY1); p.lineTo(w.x-w.w/2,WY0); backShape.holes.push(p); }
 const backWall = new THREE.Mesh(new THREE.ExtrudeGeometry(backShape,{ depth:.12, bevelEnabled:false }), wallM);
-backWall.position.z = -D/2-.12; backWall.castShadow = true; backWall.receiveShadow = true; room.add(backWall);
-const leftWall = at(box(.12,H,D,wallM), -W/2-.06, H/2, 0); room.add(leftWall);
+backWall.position.z = -D/2-.12; backWall.castShadow = true; backWall.receiveShadow = true; WALL.N.add(backWall);
+const leftWall = at(box(.12,H,DL,wallM), -W/2-.06, H/2, ZC); WALL.W.add(leftWall);
 // the room is closed now: a right wall with the door to the corridor, a front wall with a third window, and a ceiling.
 // These don't cast the sun's shadow, so daylight still falls across the floor the way it did.
 const DOOR = { z:-1.82, z0:-2.25, z1:-1.39, h:1.95 }, FW = { x:-.3, w:1.2 };       // FW.x is in the front wall's own frame (x runs the other way)
 const rightShape = new THREE.Shape();
 rightShape.moveTo(-D/2-.12,0); rightShape.lineTo(DOOR.z0,0); rightShape.lineTo(DOOR.z0,DOOR.h); rightShape.lineTo(DOOR.z1,DOOR.h); rightShape.lineTo(DOOR.z1,0);
-rightShape.lineTo(D/2+.12,0); rightShape.lineTo(D/2+.12,H); rightShape.lineTo(-D/2-.12,H); rightShape.lineTo(-D/2-.12,0);
+rightShape.lineTo(ZF+.12,0); rightShape.lineTo(ZF+.12,H); rightShape.lineTo(-D/2-.12,H); rightShape.lineTo(-D/2-.12,0);
 const rightWall = new THREE.Mesh(new THREE.ExtrudeGeometry(rightShape,{ depth:.12, bevelEnabled:false }), wallM);
-rightWall.rotation.y = -Math.PI/2; rightWall.position.x = W/2+.12; rightWall.receiveShadow = true; room.add(rightWall);
+rightWall.rotation.y = -Math.PI/2; rightWall.position.x = W/2+.12; rightWall.receiveShadow = true; WALL.E.add(rightWall);
 const frontShape = new THREE.Shape();
 frontShape.moveTo(-W/2-.12,0); frontShape.lineTo(W/2+.12,0); frontShape.lineTo(W/2+.12,H); frontShape.lineTo(-W/2-.12,H); frontShape.lineTo(-W/2-.12,0);
 { const x0 = -FW.x - FW.w/2, x1 = -FW.x + FW.w/2, p = new THREE.Path(); p.moveTo(x0,WY0); p.lineTo(x1,WY0); p.lineTo(x1,WY1); p.lineTo(x0,WY1); p.lineTo(x0,WY0); frontShape.holes.push(p); }
 const frontWall = new THREE.Mesh(new THREE.ExtrudeGeometry(frontShape,{ depth:.12, bevelEnabled:false }), wallM);
-frontWall.position.z = D/2; frontWall.receiveShadow = true; room.add(frontWall);
+frontWall.position.z = ZF; frontWall.receiveShadow = true; WALL.S.add(frontWall);
 const ceilM = mat(0xf4efe7, { map:plasterT.tex, roughness:.95 });
-const ceilingSlab = at(box(W+.24,.1,D+.24,ceilM), 0,H+.05,0); ceilingSlab.receiveShadow = true; room.add(ceilingSlab);
+const ceilingSlab = at(box(W+.24,.1,DL+.24,ceilM), 0,H+.05,ZC); ceilingSlab.receiveShadow = true; WALL.roof.add(ceilingSlab);
 const corniceM = mat(0xf1e9dc, { roughness:.7 });
 const capM = mat(0xe7dccd);
-add(room, at(box(W+.12,.03,.14,capM), -.06,H+.015,-D/2-.06), at(box(.14,.03,D,capM), -W/2-.06,H+.015,0));
+WALL.N.add(at(box(W+.12,.03,.14,capM), -.06,H+.015,-D/2-.06)); WALL.W.add(at(box(.14,.03,DL,capM), -W/2-.06,H+.015,ZC));
 // dado: painted lower wall with a rail, and a skirting board
 const dadoM = mat(0x767b84, { roughness:.7 }), railM = mat(0xe9e0d2, { roughness:.6 }), skirtM = mat(0x3c3f45, { roughness:.6 });
-const shellG = new THREE.Group(); room.add(shellG);
-add(shellG, at(box(W,.92,.012,dadoM), 0,.46,-D/2+.006), at(box(.012,.92,D,dadoM), -W/2+.006,.46,0),
-  at(box(W,.035,.03,railM), 0,.93,-D/2+.015), at(box(.03,.035,D,railM), -W/2+.015,.93,0),
-  at(box(W,.09,.025,skirtM), 0,.045,-D/2+.02), at(box(.025,.09,D,skirtM), -W/2+.02,.045,0));
-// the same dado on the front wall and on the right wall either side of the door, and a plaster cornice round the ceiling
-add(shellG, at(box(W,.92,.012,dadoM), 0,.46,D/2-.006), at(box(W,.035,.03,railM), 0,.93,D/2-.015), at(box(W,.09,.025,skirtM), 0,.045,D/2-.02));
-for (const [a, b] of [[-D/2, DOOR.z0 - .05], [DOOR.z1 + .05, D/2]]){ const L = b - a, c = (a + b)/2;
-  add(shellG, at(box(.012,.92,L,dadoM), W/2-.006,.46,c), at(box(.03,.035,L,railM), W/2-.015,.93,c), at(box(.025,.09,L,skirtM), W/2-.02,.045,c)); }
-add(shellG, at(box(W,.06,.06,corniceM), 0,H-.03,-D/2+.03), at(box(W,.06,.06,corniceM), 0,H-.03,D/2-.03), at(box(.06,.06,D,corniceM), -W/2+.03,H-.03,0), at(box(.06,.06,D,corniceM), W/2-.03,H-.03,0));
+const shellG = new THREE.Group(), shellW = new THREE.Group(), shellS = new THREE.Group(), shellE = new THREE.Group(); WALL.N.add(shellG); WALL.W.add(shellW); WALL.S.add(shellS); WALL.E.add(shellE);
+add(shellG, at(box(W,.92,.012,dadoM), 0,.46,-D/2+.006), at(box(W,.035,.03,railM), 0,.93,-D/2+.015), at(box(W,.09,.025,skirtM), 0,.045,-D/2+.02), at(box(W,.06,.06,corniceM), 0,H-.03,-D/2+.03));
+add(shellW, at(box(.012,.92,DL,dadoM), -W/2+.006,.46,ZC), at(box(.03,.035,DL,railM), -W/2+.015,.93,ZC), at(box(.025,.09,DL,skirtM), -W/2+.02,.045,ZC), at(box(.06,.06,DL,corniceM), -W/2+.03,H-.03,ZC));
+// the same on the front wall and on the right wall either side of the door, and a plaster cornice round the ceiling
+add(shellS, at(box(W,.92,.012,dadoM), 0,.46,ZF-.006), at(box(W,.035,.03,railM), 0,.93,ZF-.015), at(box(W,.09,.025,skirtM), 0,.045,ZF-.02), at(box(W,.06,.06,corniceM), 0,H-.03,ZF-.03));
+for (const [a, b] of [[-D/2, DOOR.z0 - .05], [DOOR.z1 + .05, ZF]]){ const L = b - a, c = (a + b)/2;
+  add(shellE, at(box(.012,.92,L,dadoM), W/2-.006,.46,c), at(box(.03,.035,L,railM), W/2-.015,.93,c), at(box(.025,.09,L,skirtM), W/2-.02,.045,c)); }
+shellE.add(at(box(.06,.06,DL,corniceM), W/2-.03,H-.03,ZC));
+bake(shellW); bake(shellS); bake(shellE);
 
 // windows: aluminium frames, sliding panes, burglar-proof bars inside, a sill
 const aluM = mat(0xb9bcc0, { metalness:.6, roughness:.35 }), grilleM = mat(0x2a2a2e, { metalness:.5, roughness:.45 });
@@ -314,8 +322,8 @@ function winFrame(w, shellG, dyn){
   add(shellG, at(box(w.w+.1,.03,.05,grilleM), w.x, WY0+.015, -D/2+.03), at(box(w.w+.1,.03,.05,grilleM), w.x, WY1-.015, -D/2+.03));
   shellG.add(at(box(w.w+.2,.035,.13,railM), w.x, WY0-.02, -D/2+.065));
 }
-for (const w of WINS) winFrame(w, shellG, room);
-const frontG = new THREE.Group(); frontG.rotation.y = Math.PI; room.add(frontG);
+for (const w of WINS) winFrame(w, shellG, WALL.N);
+const frontG = new THREE.Group(); frontG.rotation.y = Math.PI; frontG.position.z = GROW; WALL.S.add(frontG);
 const frontStatic = new THREE.Group(); frontG.add(frontStatic);
 winFrame(FW, frontStatic, frontG);
 // the view out: trees and the hostel block across the way by day, a lit-up block and stars by night
@@ -359,12 +367,12 @@ function paintOutside(T, night, seed, block){
   T.tex.needsUpdate = true;
 }
 const outside = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), new THREE.MeshBasicMaterial({ map:outT.tex, toneMapped:false }));
-outside.position.set(.4, 1.3, -D/2 - 1.5); room.add(outside);
+outside.position.set(.4, 1.3, -D/2 - 1.5); WALL.N.add(outside);
 outside.renderOrder = 2; Object.assign(outside.material, { stencilWrite:true, stencilRef:1, stencilFunc:THREE.EqualStencilFunc });
 function portal(w, parent){ const m = new THREE.Mesh(new THREE.PlaneGeometry(w.w, WY1-WY0), new THREE.MeshBasicMaterial({ colorWrite:false, depthWrite:false,
   stencilWrite:true, stencilRef:1, stencilFunc:THREE.AlwaysStencilFunc, stencilZPass:THREE.ReplaceStencilOp }));
   m.position.set(w.x, (WY0+WY1)/2, -D/2 - .06); m.renderOrder = 1; parent.add(m); }
-for (const w of WINS) portal(w, room);
+for (const w of WINS) portal(w, WALL.N);
 portal(FW, frontG);
 const outside2 = new THREE.Mesh(new THREE.PlaneGeometry(8, 4), new THREE.MeshBasicMaterial({ map:outT2.tex, toneMapped:false }));
 outside2.position.set(-.2, 1.3, -D/2 - 1.5); outside2.renderOrder = 2; Object.assign(outside2.material, { stencilWrite:true, stencilRef:1, stencilFunc:THREE.EqualStencilFunc }); frontG.add(outside2);
@@ -376,10 +384,10 @@ const curtains = [];
 function curtainsFor(w, shellG, dyn){
   for (const s of [-1,1]){ const c = new THREE.Mesh(curtainGeo, curtainM); c.castShadow = true; c.receiveShadow = true;
     const pivot = new THREE.Group(); pivot.position.set(w.x + s*(w.w/2 + .1), 2.18, -D/2 + .1); dyn.add(pivot); pivot.add(at(c, 0,-.66,0)); curtains.push(pivot); }
-  shellG.add(at(bar(V(w.x - w.w/2 - .32, 2.2, -D/2 + .1), V(w.x + w.w/2 + .32, 2.2, -D/2 + .1), .011, grilleM), 0,0,0));
+  shellG.add(bar(V(w.x - w.w/2 - .32, 2.2, -D/2 + .1), V(w.x + w.w/2 + .32, 2.2, -D/2 + .1), .011, grilleM));
   for (const s of [-1,1]) shellG.add(at(sph(.022, grilleM, 10, 8), w.x + s*(w.w/2 + .33), 2.2, -D/2 + .1));
 }
-for (const w of WINS) curtainsFor(w, shellG, room);
+for (const w of WINS) curtainsFor(w, shellG, WALL.N);
 curtainsFor(FW, frontStatic, frontG);
 bake(shellG); bake(frontStatic);
 
@@ -389,7 +397,7 @@ const fill = new THREE.DirectionalLight(0xffe6cc, .75); fill.position.set(6,5,7)
 // the sun by day, the moon by night: one shadow-casting light behind the back wall, so the windows throw their bars onto the floor
 const sun = new THREE.DirectionalLight(0xffd6a0, 3.4);
 sun.castShadow = true; sun.shadow.mapSize.setScalar(LITE ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left:-4, right:4, top:4, bottom:-4, near:1, far:18 });
+Object.assign(sun.shadow.camera, { left:-4.5, right:4.5, top:4, bottom:-4, near:1, far:18 });
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; scene.add(sun, sun.target);
 const moon = sun;                                   // quality() drops this shadow first if frames run slow
 const ceiling = new THREE.PointLight(0xf2f6ff, 0, 0, 2); ceiling.position.set(.6,2.12,-.7); scene.add(ceiling);
@@ -531,7 +539,7 @@ const DESKS = [{ x:.2, z:-1.0, yaw:0 }, { x:1.25, z:-1.0, yaw:0 }];
 // the red chairs stand on their own: people pull them out, push them in and carry them about (room-visits.js)
 const chairs = [];
 function redChair(id, x, z, yaw){ const g = bake(chairRed()); g.position.set(x, 0, z); g.rotation.y = yaw; g.userData.moves = true; room.add(g); const c = { id, g, p:V(x, 0, z), yaw, by:null, held:null }; chairs.push(c); return c; }
-redChair('desk1', .12, -.58, Math.PI - .25); redChair('desk2', 1.28, -.6, Math.PI + .04); redChair('terdoo', 1.25, -1.45, 0); redChair('spare', -1.3, 2.3, Math.PI/2);
+redChair('desk1', .12, -.58, Math.PI - .25); redChair('desk2', 1.28, -.6, Math.PI + .04); redChair('terdoo', 1.25, -1.45, 0); redChair('spare', .95, 3.72, Math.PI/2);
 // (the second desk is open underneath: two people sit at it, with the word board between them)
 const desks = DESKS.map(({ x, z, yaw }, i)=>{ const g = studyDesk(i === 1); g.position.set(x, 0, z); g.rotation.y = yaw; room.add(g);
   if (i === 0){ g.add(at(bookStack(3), -.28,.6,-.05), at(pottedPlant(), .3,.6,-.12), at(bottle(), .12,.6,-.15)); const lt = at(box(.3,.016,.21,mat(0xb9bcc0,{ metalness:.5, roughness:.35 }),.006), -.02,.608,.05); lt.rotation.y = .2; g.add(lt); }
@@ -618,7 +626,7 @@ let fridgeOpen = false, fridgeAngle = 0;
 
 // door with room number
 // (in the right wall now; the frame lines the opening, the leaf hangs on a hinge and swings into the room)
-const doorG = new THREE.Group(); doorG.position.set(W/2-.03,0,DOOR.z); doorG.rotation.y = -Math.PI/2; room.add(doorG);
+const doorG = new THREE.Group(); doorG.position.set(W/2-.03,0,DOOR.z); doorG.rotation.y = -Math.PI/2; WALL.E.add(doorG);
 for (const sx of [-1,1]) doorG.add(at(box(.05,1.97,.17,railM), sx*.455,.985,-.075));
 doorG.add(at(box(.96,.05,.17,railM), 0,1.97,-.075));
 // (hinged on the back-wall side, so it opens against the wall and you see the corridor from the room)
@@ -633,7 +641,7 @@ const plate = canvasTex(256,128,(g,w,h)=>{ g.fillStyle='#0b0b0a'; g.fillRect(0,0
 leaf.add(at(new THREE.Mesh(new THREE.PlaneGeometry(.26,.13), new THREE.MeshBasicMaterial({ map:plate.tex, toneMapped:false })), 0,1.62,.058));
 // the corridor outside: terrazzo floor, rooms 207 and 209 across the way, the notice board, a tube light.
 // It only draws while the door is open, and the camera never leaves the room, so this is all you ever see of it.
-const corridor = new THREE.Group(); corridor.visible = false; room.add(corridor);
+const corridor = new THREE.Group(); corridor.visible = false; WALL.E.add(corridor);
 {
   const CX0 = W/2+.12, CX1 = W/2+1.9, CZ0 = -4.6, CZ1 = 1.2, CH = 2.6, cw = CX1-CX0, cl = CZ1-CZ0, cx = (CX0+CX1)/2, cz = (CZ0+CZ1)/2;
   const terr = canvasTex(256,256,(g,w,h)=>{ g.fillStyle = '#bdb7ac'; g.fillRect(0,0,w,h);
@@ -678,19 +686,19 @@ room.add(at(box(.12,.07,.26,shoesM,.03), 2.15,.035,-2.05), at(box(.12,.07,.26,sh
 room.children.at(-1).rotation.y = .3;
 
 // light switch (clickable): flips the room between day and night
-const switchG = new THREE.Group(); switchG.position.set(W/2-.008,1.05,DOOR.z0-.2); switchG.rotation.y = -Math.PI/2; room.add(switchG);
+const switchG = new THREE.Group(); switchG.position.set(W/2-.008,1.05,DOOR.z0-.2); switchG.rotation.y = -Math.PI/2; WALL.E.add(switchG);
 switchG.add(at(box(.09,.13,.012,mat(0xe9e6de)), 0,0,0));
 const toggle = at(box(.025,.045,.02,mat(0xd6ff4b)), 0,0,.012); switchG.add(toggle);
 
 // tube light over the bookshelf and window (clickable)
-const tube = new THREE.Group(); tube.position.set(.9, 2.24, -D/2+.06); room.add(tube);
+const tube = new THREE.Group(); tube.position.set(.9, 2.24, -D/2+.06); WALL.N.add(tube);
 const tubeM = new THREE.MeshBasicMaterial({ color:0xd9dde2, toneMapped:false });
 tube.add(at(box(1.02,.05,.07,mat(0xf1efea,{ roughness:.5 }),.01), 0,.02,0));
 const tubeGlow = cyl(.018,.018,.94,tubeM,12); tubeGlow.rotation.z = Math.PI/2; tubeGlow.position.set(0,-.015,.02); tube.add(tubeGlow);
 let tubeOn = false;
 
 // ceiling fan over the middle of the room (clickable: off, slow, fast)
-const fan = new THREE.Group(); fan.position.set(.3, H + .05, .25); room.add(fan);
+const fan = new THREE.Group(); fan.position.set(.3, H + .05, .25); WALL.roof.add(fan);
 const fanM = mat(0x4a3428, { roughness:.55 }), fanMetal = mat(0x2d2a28, { metalness:.5, roughness:.4 });
 fan.add(at(cyl(.012,.012,.3,fanMetal,8), 0,-.15,0), at(cyl(.06,.075,.05,fanMetal,18), 0,-.04,0));
 const rotor = new THREE.Group(); rotor.position.y = -.32; fan.add(rotor);
@@ -702,7 +710,7 @@ rotor.traverse(m=>{ if (m.isMesh) m.castShadow = false; });   // spinning blade 
 let fanSpeed = 1, fanSpin = 0, fanAngle = 0;
 
 // wall clock (real time), over the door
-const clock = new THREE.Group(); clock.position.set(W/2-.03,2.17,DOOR.z); clock.rotation.y = -Math.PI/2; room.add(clock);
+const clock = new THREE.Group(); clock.position.set(W/2-.03,2.17,DOOR.z); clock.rotation.y = -Math.PI/2; WALL.E.add(clock);
 const rim = cyl(.13,.13,.035,mat(0x1d1d1a)); rim.rotation.x = Math.PI/2; clock.add(rim);
 const clockFace = canvasTex(256,256,(g,w,h)=>{ g.fillStyle='#f1eee5'; g.beginPath(); g.arc(w/2,h/2,w/2,0,Math.PI*2); g.fill();
   g.fillStyle='#1d1d1a'; for (let i=0;i<12;i++){ g.save(); g.translate(w/2,h/2); g.rotate(i*Math.PI/6); g.fillRect(-3,-112,6,i%3?14:24); g.restore(); }
@@ -733,7 +741,7 @@ posterGame.position.set(-1.6+.2, 1.45, -D/2+.3+.277); room.add(posterGame);
 
 // string lights along the top of the walls
 const bulbs = [];
-function stringLights(p0, p1, swags, n, sag){
+function stringLights(p0, p1, swags, n, sag, wall){
   const pts = [];
   for (let i=0;i<=n;i++){
     const f = i/n, p = p0.clone().lerp(p1,f);
@@ -741,14 +749,14 @@ function stringLights(p0, p1, swags, n, sag){
     if (i%2===0 && i>0 && i<n){
       const warm = (i/2)%3 !== 0;
       const m = new THREE.MeshBasicMaterial({ color: warm ? 0xffc879 : LIME, toneMapped:false });
-      const b = new THREE.Mesh(new THREE.SphereGeometry(.022,10,8), m); b.position.copy(p); b.position.y -= .02; room.add(b);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(.022,10,8), m); b.position.copy(p); b.position.y -= .02; wall.add(b);
       bulbs.push({ m, base:new THREE.Color(warm ? 0xffc879 : LIME), ph: rand()*10 });
     }
   }
-  room.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color:0x111111 })));
+  wall.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color:0x111111 })));
 }
-stringLights(new THREE.Vector3(-W/2+.05,2.33,-D/2+.05), new THREE.Vector3(W/2-.05,2.33,-D/2+.05), 4, 64, .12);
-stringLights(new THREE.Vector3(-W/2+.05,2.33,-D/2+.05), new THREE.Vector3(-W/2+.05,2.33,D/2-.05), 3, 52, .12);
+stringLights(new THREE.Vector3(-W/2+.05,2.33,-D/2+.05), new THREE.Vector3(W/2-.05,2.33,-D/2+.05), 4, 64, .12, WALL.N);
+stringLights(new THREE.Vector3(-W/2+.05,2.33,-D/2+.05), new THREE.Vector3(-W/2+.05,2.33,ZF-.05), 4, 68, .12, WALL.W);
 
 // an indigo adire rug in the middle: dyed circles and lines
 const rugT = canvasTex(1024,768,(g,w,h)=>{
@@ -784,6 +792,30 @@ const movieLight = new THREE.PointLight(0x8f9cff, .9, 2.4, 2);   // steady: a co
 const bowl = at(cyl(.11,.07,.07,mat(0xd6ff4b)), 1.45,.035,1.25); room.add(bowl);
 for (let i=0;i<14;i++) room.add(at(sph(.022,mat(0xf6efd8)), 1.45+(rand()-.5)*.14,.075+rand()*.03,1.25+(rand()-.5)*.14));
 room.add(at(backpack(0x7a2430), .78, 0, -.62)); room.children.at(-1).rotation.y = -.5;
+
+// the new corner by the front window: a big pot plant, a shoe rack, Dewan's football
+{ const g = new THREE.Group(); g.position.set(2.62, 0, 4.0); room.add(g); g.add(at(cyl(.17,.12,.3,mat(0xb4532e),22), 0,.15,0), at(cyl(.15,.15,.01,mat(0x3a2618),20), 0,.3,0));
+  const lm = mat(0x3f8a46), lm2 = mat(0x5aa84e); for (let i=0;i<11;i++){ const a = i*2.4, t = .25 + (i%4)*.12, len = .34 + (i%3)*.1, h = .5 + (i%4)*.14; g.add(bar(V(0,.28,0), V(Math.sin(a)*t*.45, h, Math.cos(a)*t*.45), .008, lm, 6)); const l = at(sph(1, i%2 ? lm : lm2, 14, 8), Math.sin(a)*t*.8, h + .12, Math.cos(a)*t*.8); l.scale.set(.085, .014, len*.5); l.rotation.set(0, a, 0); l.rotateX(-.75); g.add(l); }
+  bake(g); }
+{ const g = new THREE.Group(); g.position.set(1.85, 0, 4.22); room.add(g); for (const y of [.06,.26]) g.add(at(box(.7,.02,.26,woodM), 0,y,0)); for (const x of [-.34,.34]) g.add(at(box(.02,.3,.26,woodVM), x,.15,0));
+  [0xf4f1ea,0x2f5fa8,0x1d1d1f,0xa3222b,0xd6ff4b].forEach((c, i) => { for (const s of [-1,1]) g.add(at(box(.07,.06,.2,mat(c),.025), -.24 + (i%3)*.24 + s*.042, (i < 3 ? .1 : .3), 0)); }); bake(g); }
+const ball = new THREE.Group(); ball.position.set(1.15, .105, 2.95); room.add(ball);
+{ const b = sph(.105, mat(0xf4f1ea), 24, 18); ball.add(b); const ic = new THREE.IcosahedronGeometry(.099, 0).attributes.position, seen = new Set(); for (let i=0;i<ic.count;i++){ const v = V(ic.getX(i), ic.getY(i), ic.getZ(i)), k = v.toArray().map(x=>x.toFixed(2)).join(); if (seen.has(k)) continue; seen.add(k); const d = cyl(.032,.032,.016,mat(0x1d1d1f),5); d.position.copy(v); d.quaternion.setFromUnitVectors(V(0,1,0), v.clone().normalize()); d.userData.noInk = true; ball.add(d); } ball.rotation.set(.5,.3,.2); }
+
+/* the kitchenette in the front corner (room-kitchen.js) */
+const kitchen = createKitchen({ THREE, room, WALL, ZF, rand, mat, glow, box, cyl, sph, at, bar, canvasTex, bake, woodM, woodVM, metalM, LITE, now:()=>clockT, say:(...a)=>say(...a), quiet:()=>!modes.current });
+
+// the room's camera: it lives on the movie desk, and anyone can pick it up, you included
+const rcam = (()=>{
+  const g = new THREE.Group(), cam = new THREE.Group(), bodyM = mat(0x1a1a1c,{ roughness:.45 }), lensM = mat(0x0c0c0d,{ roughness:.25, metalness:.4 }); g.add(cam);
+  cam.add(at(box(.13,.08,.05,bodyM,.012), 0,0,0), at(box(.04,.02,.03,bodyM,.006), -.035,.05,0), at(box(.132,.018,.052,mat(0xd6ff4b),.004), 0,-.012,0));
+  const lens = cyl(.026,.03,.05,lensM,18); lens.rotation.x = Math.PI/2; lens.position.set(.015,0,.045); cam.add(lens);
+  const glass = cyl(.02,.02,.004,glow(0x223344),16); glass.rotation.x = Math.PI/2; glass.position.set(.015,0,.071); cam.add(glass);
+  const flash = at(new THREE.Mesh(new THREE.PlaneGeometry(.035,.016), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0, toneMapped:false })), -.035,.05,.0155); cam.add(flash);
+  const rest = { p:V(2.17, .641, .14), y:-Math.PI/2 - .35 };
+  const c = { g, cam, flash, by:null, shotAt:-9, spot:V(1.72, 0, .16), rest,
+    home(){ c.by = null; room.add(g); g.position.copy(rest.p); g.rotation.set(0, rest.y, 0); g.scale.setScalar(1); cam.rotation.set(0, 0, 0); flash.material.opacity = 0; g.visible = true; } };
+  c.home(); return c; })();
 
 // clothes pile near bunk B
 [[0x3b4a5c,.0],[0xb5532e,.4],[0xe6e2d8,-.3]].forEach(([c,r],i)=>{ const p = box(.42,.05,.3,mat(c,{roughness:1}),.02); p.position.set(-1.72+i*.05,.025+i*.045,.32+i*.03); p.rotation.y = r; room.add(p); });
@@ -992,31 +1024,10 @@ function drawSketch(){
   }
   g.stroke(); f.pageT.tex.needsUpdate = true;
 }
-// Dewan: standing over the pizza, shooting it with a flash camera
-const DEW = { x:.08, z:.12 }, dewQ = new THREE.Quaternion(), dewV = new THREE.Vector3();
-// where Dewan goes to shoot, and what gets shot there (the board and Joseph are looked up when needed: they're built later)
-const DSPOTS = [
-  { p:new THREE.Vector3(DEW.x, 0, DEW.z), at:()=>pizza.position },
-  { p:new THREE.Vector3(1.0, 0, .9), at:()=>chessCtl.board.position },
-  { p:new THREE.Vector3(1.65, 0, -.45), at:()=>dewV.set(GARD.plant.x, .62, GARD.plant.z) },
-  { p:new THREE.Vector3(-.9, 0, -1.05), at:()=>figs.gamer.head.getWorldPosition(dewV) },
-];
+// Dewan: behind the counter, cooking (the food, the tools and the arms live in room-kitchen.js)
+const dewQ = new THREE.Quaternion(), dewV = new THREE.Vector3();
 function turnTo(w, want, k){ let d = want - w.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); w.yaw += d*Math.min(1, k); return Math.abs(d); }
-{
-  const f = crewFig('dewan', DEW.x, 0, DEW.z, Math.atan2(pizza.position.x - DEW.x, pizza.position.z - DEW.z), 'Idle'); figs.shooter = f; f.t.hand('L', 'grip'); f.t.hand('R', 'grip');
-  // the camera hangs off the chest at chest height; it pitches inside its holder (down at the pizza, or up at you), and both hands hold its sides
-  const camP = new THREE.Group(), cam = new THREE.Group(); camP.add(cam); f.cam = cam;
-  const bodyM = mat(0x1a1a1c,{ roughness:.45 }), lensM = mat(0x0c0c0d,{ roughness:.25, metalness:.4 });
-  cam.add(at(box(.13,.08,.05,bodyM,.012), 0,0,0), at(box(.04,.02,.03,bodyM,.006), -.035,.05,0));
-  const lens = cyl(.026,.03,.05,lensM,18); lens.rotation.x = Math.PI/2; lens.position.set(.015,0,.045); cam.add(lens);
-  const glass = cyl(.02,.02,.004,glow(0x223344),16); glass.rotation.x = Math.PI/2; glass.position.set(.015,0,.071); cam.add(glass);
-  const flashM = new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0, toneMapped:false });
-  f.flashBulb = at(new THREE.Mesh(new THREE.PlaneGeometry(.035,.016), flashM), -.035,.05,.0155); cam.add(f.flashBulb);
-  f.t.anchor('chest', new THREE.Vector3(0, 1.18, .3), camP); f.camBase = camP.position.clone();
-  f.nextShot = 2.5; f.shotAt = -9;
-  f.walk = { i:0, state:'shoot', until:20, yaw:f.root.rotation.y }; f.spd = 0; f.lendK = 0; f.stride = 4*.785*Math.sin(.5)*f.scale; f.grip = true;
-  f.t.act.Walk.play(); f.t.act.Walk.setEffectiveWeight(0);
-}
+{ const S = kitchen.STAND, f = crewFig('dewan', S.x, 0, S.z, S.yaw, 'Idle'); figs.shooter = f; f.t.hand('L', 'grip'); f.t.hand('R', 'relax'); }
 // Ebunrere: cross-legged on the floor at a chess board (the board, the set and Ebun's games live in room-mode-chess.js)
 const CHESS = { x:.55, z:1.35, yaw:.63 };
 { const f = crewFig('ebunrere', CHESS.x, 0, CHESS.z, CHESS.yaw, 'Chess'); figs.chess = f; f.rw = 0; }
@@ -1102,24 +1113,27 @@ function register(entry, objects){
 function hitBox(w,h,d,x,y,z,parent=room){ const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshBasicMaterial({ visible:false })); m.position.set(x,y,z); parent.add(m); return m; }
 
 const people = PEOPLE.map(p => register({ kind:'person', ...p, fig:figs[p.id], label:p.name }, [figs[p.id].root]));
-const FOCUS = { gamer:[1.55,.55,-.75], sleeper:[1.9,1.1,.9], scroller:[1.55,.25,1.45], pacer:[1.35,.3,1.15], founder:[-.15,.3,1.6], terdoo:[.45,.42,1.2], shooter:[1.25,.35,1.1], chess:[1.2,.5,1.15], producer:[1.35,.35,.45], gardener:[.75,.35,1.3], artist:[.7,.45,1.25] };
+const FOCUS = { gamer:[1.55,.55,-.75], sleeper:[1.9,1.1,.9], scroller:[1.55,.25,1.45], pacer:[1.35,.3,1.15], founder:[-.15,.3,1.6], terdoo:[.45,.42,1.2], shooter:[.95,.85,-1.75], chess:[1.2,.5,1.15], producer:[1.35,.35,.45], gardener:[.75,.35,1.3], artist:[.7,.45,1.25] };
 
 register({ kind:'item', label:'Joseph’s laptop · play R208 Run', action:()=>runCtl.start() }, [gLaptop]);
 register({ kind:'item', label:'Movie night', title:'Movie night', eyebrow:'Object · crate',
   body:'This laptop is mid-film. Clicking it could play the R208 showreel or a project video in a pop-up player.' }, [mLaptop, crate, beanbag]);
 register({ kind:'item', label:'Desk lamp', action:()=>{ lampOn = !lampOn; toast(lampOn ? 'Lamp on' : 'Lamp off'); } }, [lamp]);
-register({ kind:'item', label:'Day / night switch', action:()=>setDay(!isDay) }, [switchG, hitBox(.06,.26,.2,W/2-.03,1.05,DOOR.z0-.2)]);
+register({ kind:'item', label:'Day / night switch', action:()=>setDay(!isDay) }, [switchG, hitBox(.06,.26,.2,W/2-.03,1.05,DOOR.z0-.2,WALL.E)]);
 register({ kind:'item', label:'Tube light', action:()=>setTube(!tubeOn) }, [tube]);
 register({ kind:'item', label:'Ceiling fan', action:()=>{ fanSpeed = (fanSpeed + 1) % 4; toast(['Fan off. It’s getting warm.','Fan on low','Fan on medium','Fan on full. Papers everywhere.'][fanSpeed]); } }, [fan]);
 register({ kind:'item', label:'Bookshelf', action:()=>toast('Past questions, a borrowed textbook nobody returned, and one novel everyone has started.') }, [shelf]);
-register({ kind:'item', label:'Window', action:()=>toast(isDay ? 'The hostel across the way. Someone is drying clothes on the balcony.' : 'Half the block is still awake too.') }, WINS.map(w=>hitBox(w.w, WY1-WY0, .03, w.x, (WY0+WY1)/2, -D/2-.03)));
-register({ kind:'item', label:'Front window', action:()=>toast(isDay ? 'The compound: the water tank, the fence, and the long walk to lectures.' : 'The water tank light is the only thing awake out front.') }, [hitBox(FW.w, WY1-WY0, .03, -FW.x, (WY0+WY1)/2, D/2+.03)]);
+register({ kind:'item', label:'Window', action:()=>toast(isDay ? 'The hostel across the way. Someone is drying clothes on the balcony.' : 'Half the block is still awake too.') }, WINS.map(w=>hitBox(w.w, WY1-WY0, .03, w.x, (WY0+WY1)/2, -D/2-.03, WALL.N)));
+register({ kind:'item', label:'Front window', action:()=>toast(isDay ? 'The compound: the water tank, the fence, and the long walk to lectures.' : 'The water tank light is the only thing awake out front.') }, [hitBox(FW.w, WY1-WY0, .03, -FW.x, (WY0+WY1)/2, ZF+.03, WALL.S)]);
 register({ kind:'item', label:'Mini fridge', title:'The snack stash', eyebrow:'Object · fridge',
   body:'A spot for easter eggs: inside jokes, the snacks people fought over, whatever the room remembers.',
   action:()=>{ fridgeOpen = !fridgeOpen; } }, [fridge]);
 register({ kind:'item', label:'Room 208 poster', title:'Room 208 poster', eyebrow:'Object · wall',
   body:'Posters could link to R208 services: web, AI, automation, design.',
   link:{ href:'https://r208-site.vercel.app/', text:'See R208 services ↗' } }, [posterRoom]);
+register({ kind:'item', label:'Stove · ask what’s cooking', action:()=>kitchen.ask() }, kitchen.stove);
+register({ kind:'item', label:'Camera · take some photos', action:()=>photoCtl.start() }, [rcam.g, hitBox(.22,.18,.22,0,.02,0,rcam.g)]);
+register({ kind:'item', label:'Football', action:()=>{ kick = 1; toast(['Top corner. Nobody saw it.', 'Off the shoe rack. Still counts.', 'Not indoors. Okay, once more.'][rand()*3|0]); } }, [ball]);
 register({ kind:'item', label:'Cold pizza', action:()=>toast('Cold pizza. Still counts as dinner.') }, [pizza]);
 register({ kind:'item', label:'Door · open or shut', action:()=>{ doorOpen = !doorOpen; toast(doorOpen ? 'The corridor. Someone in 209 is playing Asake again.' : 'Door shut.'); } }, [doorG]);
 register({ kind:'item', label:'Clock', action:()=>toast('It’s ' + new Date().toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }) + '. Nobody here is sleeping soon.') }, [clock]);
@@ -1136,7 +1150,7 @@ PEOPLE.forEach((p,i)=>{
 });
 
 const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
-let hovered = null, active = null;
+let hovered = null, active = null, kick = 0;
 function setHover(e){
   if (hovered === e) return;
   if (hovered) hovered.mats.forEach(m=>{ if (!m.userData.keep) m.emissive.setRGB(0,0,0); });
@@ -1147,7 +1161,7 @@ function setHover(e){
 function pick(cx, cy){
   pointer.set(cx/innerWidth*2-1, -(cy/innerHeight)*2+1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(pickables, false)[0];
+  const hit = raycaster.intersectObjects(pickables, false).find(h => shown(h.object));      // (not what hangs on a wall that has dropped away)
   return hit ? hit.object.userData.entry : null;
 }
 const tip = $('tip');
@@ -1178,8 +1192,9 @@ const ZONES = {
   bunks:  [[-1.0,1.7,2.2], [-2.4,.9,-.6]],
   desks:  [[1.6,1.85,.6],  [-.5,.7,-1.9]],
   chess:  [[1.95,1.3,2.3], [.75,.3,1.6]],
+  kitchen:[[-.2,1.62,2.1], [-1.9,.84,3.35]],
   door:   [[-.3,1.5,.1],   [2.9,1.0,-1.8]],
-  window: [[.9,1.35,.6],   [.2,1.3,2.6]],
+  window: [[.9,1.35,1.9],  [.2,1.3,4.3]],
 };
 function setZone(z){ document.querySelectorAll('.zone').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.zone === z))); }
 // (closes the card without flying home, since the view is about to go somewhere else)
@@ -1188,6 +1203,7 @@ function goZone(z){
   if (modes.current) return;
   dropCard();
   if (z === 'overview') return goHome();
+  if (z === 'whole') return goWhole();
   setZone(z); const [p, t] = ZONES[z]; strictLimits(true); flyTo(V(...p), V(...t), 1.2);
 }
 document.querySelectorAll('.zone').forEach(b=>b.addEventListener('click', ()=>goZone(b.dataset.zone)));
@@ -1202,7 +1218,7 @@ function walkTo(cx, cy){
   pointer.set(cx/innerWidth*2-1, -(cy/innerHeight)*2+1); raycaster.setFromCamera(pointer, camera);
   const hit = raycaster.intersectObject(room, true).find(h => h.object.isMesh && h.object !== ring && shown(h.object));
   if (!hit || hit.point.y > .15) return;                                         // (low things on the floor count: the rug, the pizza box)
-  const x = THREE.MathUtils.clamp(hit.point.x, -W/2+.45, W/2-.45), z = THREE.MathUtils.clamp(hit.point.z, -D/2+.45, D/2-.45);
+  const x = THREE.MathUtils.clamp(hit.point.x, -W/2+.45, W/2-.45), z = THREE.MathUtils.clamp(hit.point.z, -D/2+.45, ZF-.45);
   if (Math.abs(x - hit.point.x) + Math.abs(z - hit.point.z) > .8) return;          // through the door, out in the corridor
   const t1 = V(x, THREE.MathUtils.clamp(controls.target.y, .45, 1.1), z);
   const off = camera.position.clone().sub(controls.target); if (off.length() > 2.4) off.setLength(2.4);
@@ -1213,7 +1229,7 @@ function walkTo(cx, cy){
 
 // WASD or the arrow keys walk the view along the floor, the way the camera faces
 const MOVE_KEYS = { KeyW:[0,1], ArrowUp:[0,1], KeyS:[0,-1], ArrowDown:[0,-1], KeyA:[-1,0], ArrowLeft:[-1,0], KeyD:[1,0], ArrowRight:[1,0] };
-const WALKBOX = new THREE.Box3(V(-W/2+.5,.3,-D/2+.5), V(W/2-.5,1.9,D/2-.5));
+const WALKBOX = new THREE.Box3(V(-W/2+.5,.3,-D/2+.5), V(W/2-.5,1.9,ZF-.5));
 const held = new Set(), walkF = new THREE.Vector3(), walkR = new THREE.Vector3(), walkUp = new THREE.Vector3(0,1,0);
 addEventListener('keydown', e=>{
   if (modes.current || e.metaKey || e.ctrlKey || e.altKey || !MOVE_KEYS[e.code] || e.target.closest?.('input,textarea,select')) return;
@@ -1260,12 +1276,14 @@ function openPerson(p){
   const narrow = innerWidth/innerHeight < .8;
   // the focus offsets were set for a 36 degree lens; scale them for the wider one so people fill the frame the same
   let base = new THREE.Vector3(...FOCUS[p.id]);
-  // Dewan moves round the room (and so does anyone on a visit), so the offset turns too: the quarter-turn of it that's most in front and still inside the walls
-  if (p.id === 'shooter' || p.fig.visit){ const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(p.fig.root.quaternion); let best = -9;
-    for (let k = 0; k < 4; k++){ const o = new THREE.Vector3(...FOCUS.shooter).applyAxisAngle(walkUp, k*Math.PI/2), q = target.clone().add(o);
-      const sc = (Math.abs(q.x) < W/2 - .3 && Math.abs(q.z) < D/2 - .3 ? 0 : -5) + o.clone().setY(0).normalize().dot(fw); if (sc > best){ best = sc; base = o; } } }
+  // someone on a visit can be facing anywhere, so the offset turns too: the quarter-turn of it that's most in front and still inside the walls
+  if (p.fig.visit){ const fw = new THREE.Vector3(0, 0, 1).applyQuaternion(p.fig.root.quaternion); let best = -9;
+    for (let k = 0; k < 4; k++){ const o = new THREE.Vector3(1.25, .35, 1.1).applyAxisAngle(walkUp, k*Math.PI/2), q = target.clone().add(o);
+      const sc = (Math.abs(q.x) < W/2 - .3 && q.z > -D/2 + .3 && q.z < ZF - .3 ? 0 : -5) + o.clone().setY(0).normalize().dot(fw); if (sc > best){ best = sc; base = o; } } }
   const off = base.multiplyScalar((narrow ? 1.7 : 1)*Math.tan(THREE.MathUtils.degToRad(18))/Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
-  if (narrow) target.y -= .35;
+  // Dewan is framed wider, so what is in the pan shows too
+  if (p.id === 'shooter' && !p.fig.visit) target.y -= narrow ? .56 : .3;
+  else if (narrow) target.y -= .35;
   const pos = target.clone().add(off);
   const cr = $('card').getBoundingClientRect();
   if (!narrow && cr.width && cr.left > innerWidth*.45){
@@ -1274,7 +1292,7 @@ function openPerson(p){
     const rt = new THREE.Vector3().crossVectors(fw, walkUp).normalize(), hx = Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect;
     const sh = rt.multiplyScalar(-xc*d*hx); pos.add(sh); target.add(sh);
   }
-  pos.z = THREE.MathUtils.clamp(pos.z, -D/2 + .2, D/2 - .2); pos.x = THREE.MathUtils.clamp(pos.x, -W/2 + .2, W/2 - .2); // never end up behind a wall
+  pos.z = THREE.MathUtils.clamp(pos.z, -D/2 + .2, ZF - .2); pos.x = THREE.MathUtils.clamp(pos.x, -W/2 + .2, W/2 - .2); // never end up behind a wall
   strictLimits(false); flyTo(pos, target);
 }
 function openCard(it){
@@ -1293,6 +1311,8 @@ function closeCard(){
   if (active?.kind === 'person') goHome();
   active = null;
 }
+// the whole room from outside it, the near walls and the ceiling gone
+function goWhole(){ setZone('whole'); strictLimits(true); const d = fitD()*.94; flyTo(V(.6, .62, .74).normalize().multiplyScalar(d).add(WHOLE), WHOLE.clone(), 1.4, null, true); }
 function goHome(){ setZone('overview'); flyTo(homePos(), HOME_TARGET, 1.2, ()=>strictLimits(true)); }
 $('cardClose').addEventListener('click', closeCard);
 addEventListener('keydown', e=>{
@@ -1305,7 +1325,7 @@ const SUN_DIR = new THREE.Vector3(.38, .95, -1).normalize(), MOON_DIR = new THRE
 let isDay = true, envReady = false, envRT = null;   // (the room's light snapshot is retaken on each switch once it exists)
 function setDay(day, silent){
   isDay = day; drawOutside(!day);
-  sun.position.copy(day ? SUN_DIR : MOON_DIR).multiplyScalar(9).add(V(.3,0,-.4)); sun.target.position.set(.3,0,-.4);
+  sun.position.copy(day ? SUN_DIR : MOON_DIR).multiplyScalar(9).add(V(0,.5,.75)); sun.target.position.set(0,.5,.75);
   sun.color.setHex(day ? 0xffd9a8 : 0x7d95ff); sun.intensity = day ? 3.6 : .55;
   hemi.color.setHex(day ? 0xfff1e2 : 0x7c86b8); hemi.groundColor.setHex(day ? 0x9a7a66 : 0x3a2a26); hemi.intensity = day ? .8 : .3;
   fill.intensity = day ? .7 : .3; renderer.toneMappingExposure = day ? 1.1 : 1.2;
@@ -1324,17 +1344,36 @@ let toastTimer;
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = true; void t.offsetWidth; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.hidden = true, 2400); }
 
 let tween = null;
-// the room's inside, less a margin; the camera never leaves it, so there is never a void behind the walls
-const ROOMBOX = new THREE.Box3(new THREE.Vector3(-W/2+.14, .18, -D/2+.14), new THREE.Vector3(W/2-.14, H-.16, D/2-.14));
-let camWant = 0; const camV = new THREE.Vector3();
+// the room's inside, less a margin; the camera stays in it until you zoom right out
+const ROOMBOX = new THREE.Box3(new THREE.Vector3(-W/2+.14, .18, -D/2+.14), new THREE.Vector3(W/2-.14, H-.16, ZF-.14)), WHOLE = V(.2, .3, ZC + .45);
+let camWant = 0, camAt = 0, out = false; const camV = new THREE.Vector3(), camS = new THREE.Spherical();
+// how far back from the spot you're looking at the walls let you go, that way
+function wallDist(dir){ let m = Infinity; for (const ax of ['x','y','z']){ const d = dir[ax]; if (Math.abs(d) < 1e-6) continue; m = Math.min(m, ((d > 0 ? ROOMBOX.max[ax] : ROOMBOX.min[ax]) - controls.target[ax])/d); } return m; }
 function keepInside(){
   ROOMBOX.clampPoint(controls.target, controls.target);
+  if (out) return;
   camV.copy(camera.position).sub(controls.target); const want = camV.length(); if (want < 1e-4) return; camV.divideScalar(want);
-  let tmax = Infinity;
-  for (const ax of ['x','y','z']){ const d = camV[ax]; if (Math.abs(d) < 1e-6) continue; tmax = Math.min(tmax, ((d > 0 ? ROOMBOX.max[ax] : ROOMBOX.min[ax]) - controls.target[ax])/d); }
+  const tmax = wallDist(camV);
   if (want > tmax){ camera.position.copy(controls.target).addScaledVector(camV, Math.max(.05, tmax)); camWant = Math.min(camWant, tmax*1.15 + .1); }
 }
-function flyTo(pos, target, dur=1.1, done){ tween = { p0:camera.position.clone(), t0:controls.target.clone(), p1:pos, t1:target, s:performance.now(), d:dur*1000/Math.max(SPEED,.6), done }; }
+// zooming out past the walls takes you outside: the view swings up and settles on the middle of the room, and zooming back in brings you in again
+function stepOut(dolly){
+  if (tween || !strict || modes.current) return;
+  camV.copy(camera.position).sub(controls.target).normalize();
+  if (!out){ if (dolly <= 1.0005 || camWant <= wallDist(camV)*1.02) return; out = true; setZone(null); camera.position.copy(controls.target).addScaledVector(camV, Math.min(camAt*dolly, controls.maxDistance)); }
+  if (dolly > 1.0005){ const k = Math.min(1, (dolly - 1)*2.6);
+    camS.setFromVector3(camera.position.sub(controls.target)); controls.target.lerp(WHOLE, k); if (camS.phi > .95) camS.phi += (.95 - camS.phi)*k; camera.position.setFromSpherical(camS).add(controls.target); camera.lookAt(controls.target); }
+  else if (dolly < .9995 && ROOMBOX.containsPoint(camera.position)) out = false;
+  camWant = camera.position.distanceTo(controls.target);
+}
+function flyTo(pos, target, dur=1.1, done, stay=false){
+  // (from outside, end up inside: the walls don't stop you on the way)
+  if (out && !stay){ camV.copy(pos).sub(target); const l = camV.length(); if (l > 1e-4){ camV.divideScalar(l); const t0 = controls.target.clone(); controls.target.copy(target); pos = target.clone().addScaledVector(camV, Math.min(l, Math.max(.05, wallDist(camV)))); controls.target.copy(t0); } }
+  if (stay) out = true;
+  tween = { p0:camera.position.clone(), t0:controls.target.clone(), p1:pos, t1:target, s:performance.now(), d:dur*1000/Math.max(SPEED,.6), done, stay }; }
+// walls and ceiling between a viewpoint and the room aren't drawn; the two the sun comes past keep throwing their shadows
+const SEEN = { N:p => p.z > -D/2 + .06, S:p => p.z < ZF - .06, E:p => p.x < W/2 - .06, W:p => p.x > -W/2 + .06, roof:p => p.y < H - .06 }, ghosts = {};
+function wallsTick(p){ for (const k in WALL){ const v = SEEN[k](p); if (WALL[k].visible === v) continue; WALL[k].visible = v; if (ghosts[k]) ghosts[k].visible = !v; } }
 
 /* ---------- play: games you can join (chess with Ebun, Michael's cube, Joshua's plant, Joseph's game, Wright's beats) ---------- */
 function el(tag, props = {}, kids = []){
@@ -1348,7 +1387,7 @@ const ui = {
   status(html){ $('pStatus').innerHTML = html; },
   close(){ $('play').hidden = true; $('pBody').replaceChildren(); },
 };
-const MODE_HOST = { chess:'chess', cube:'pacer', plant:'gardener', run:'gamer', beat:'producer', photo:'shooter', sketch:'artist', meme:'scroller', words:'terdoo' };
+const MODE_HOST = { chess:'chess', cube:'pacer', plant:'gardener', run:'gamer', beat:'producer', photo:'#camera', sketch:'artist', meme:'scroller', words:'terdoo' };
 const modes = {
   current: null,
   start(m){
@@ -1379,7 +1418,7 @@ function makeSpeech(){
 }
 function say(id, text, secs = 3){ const f = figs[id]; if (!f.speech){ f.speech = makeSpeech(); room.add(f.speech.sprite); } f.speech.set(text); f.speechUntil = clockT + secs; }
 const ctx = { THREE, room, scene, camera, controls, renderer, mat, canvasTex, mergeGeometries, RoundedBoxGeometry, LITE, figs, rand, ui, say, el, toast, modes,
-  fly:(p, t, d, done)=>flyTo(p, t, d, done), now:()=>clockT, CHESS, bounds:ROOMBOX, ray:rayFrom };
+  fly:(p, t, d, done)=>flyTo(p, t, d, done), now:()=>clockT, CHESS, bounds:ROOMBOX, ray:rayFrom, walls:wallsTick };
 const chessCtl = createChess(ctx);
 register({ kind:'item', label:'Chess board · play Ebun', action:()=>chessCtl.invite() }, [chessCtl.board]);
 // the card's play button, for the people who have a game
@@ -1394,9 +1433,9 @@ const wordsCtl = createWords(ctx, { desk:V(DESKS[1].x, .6, DESKS[1].z + .03) });
 register({ kind:'item', label:'Word tiles · play Terdoo', action:()=>wordsCtl.invite() }, [wordsCtl.board]);
 const PLAY = { terdoo:['Play words with Terdoo', ()=>wordsCtl.invite()], chess:['Play chess with Ebun', ()=>chessCtl.invite()], pacer:['Race Michael’s cube', ()=>cubeCtl.start('race')], gardener:['Water Joshua’s plant', ()=>plantCtl.start()],
   gamer:['Play Joseph’s game', ()=>runCtl.start()], producer:['Make a beat with Wright', ()=>beatCtl.start()],
-  shooter:['Borrow Dewan’s camera', ()=>photoCtl.start()], artist:['Ask Will for a sketch', ()=>sketchCtl.start()],
+  shooter:['Ask what’s cooking', ()=>{ if (innerWidth/innerHeight < .8 && !figs.shooter.visit){ closeCard(); goZone('kitchen'); } kitchen.ask(); }], artist:['Ask Will for a sketch', ()=>sketchCtl.start()],
   scroller:['Send Gbolahan a meme', ()=>modes.start(memeMode)], sleeper:['Try to wake them up', ()=>poke()], founder:['Ask Terence what’s next', ()=>askTerence()] };
-const photoCtl = createPhoto(ctx), sketchCtl = createSketch(ctx, { pageT:figs.artist.pageT });
+const photoCtl = createPhoto(ctx, { rcam }), sketchCtl = createSketch(ctx, { pageT:figs.artist.pageT });
 
 // Gbolahan: pick a meme to send; it comes up on the phone, and a second later the laugh
 const MEMES = [
@@ -1421,20 +1460,22 @@ function poke(){ const n = ++sleepPoke.n;
   if (n === 3) sleepPoke.sit = clockT; if (n >= 6) sleepPoke.n = 0; }
 // Terence: a line about what's going on
 const TERENCE = ['We’re building R208 one room at a time. You’re standing in the first one.', 'Race Michael on the cube. Michael claims 45 seconds. I don’t believe it.',
-  'Ebun talks a lot of trash at chess. Make Ebun eat those words.', 'Every person and thing in here is code. No model files.', 'Borrow Dewan’s camera and take a photo for the wall.', 'Terdoo is at the desk with the tiles. Keep an S in your pocket.'];
+  'Ebun talks a lot of trash at chess. Make Ebun eat those words.', 'Every person and thing in here is code. No model files.', 'There’s a camera on the movie desk. Take a photo for the wall.', 'Ask Dewan what’s cooking. Then ask again. You’ll see.', 'Terdoo is at the desk with the tiles. Keep an S in your pocket.'];
 let terenceI = 0; function askTerence(){ say('founder', TERENCE[terenceI++ % TERENCE.length], 3.6); }
 
 // people talk to each other now and then: a short exchange, the two of them looking at each other while it lasts
 const BANTER = [
   [['producer','Joseph, listen to this drop.'], ['gamer','Hard. Put it in the game.']],
   [['chess','Michael, you’re next after this one.'], ['pacer','After I finish this cube.']],
-  [['gardener','Who keeps putting pizza near my plant?'], ['shooter','It’s for the photo, relax.']],
+  [['gardener','Who keeps putting pizza near my plant?'], ['shooter','Not me. I cook fresh.']],
   [['scroller','Will, look at this one.'], ['artist','I’m drawing. Show me later.']],
   [['gamer','Wright, what’s my high score again?'], ['producer','42. You won’t let us forget.']],
   [['founder','Standup in five minutes.'], ['sleeper','zzz…']],
-  [['shooter','Ebun, look up. Smile.'], ['chess','I’m thinking. Later.']],
+  [['shooter','Ebun, food’s nearly ready.'], ['chess','One more move.']],
   [['pacer','Joshua, does the plant have a name?'], ['gardener','Kelechi. Be respectful.']],
-  [['artist','Dewan, can I draw from your pizza photo?'], ['shooter','Only if you credit me.']],
+  [['artist','Dewan, what is that smell?'], ['shooter','Flavour. It’s called flavour.']],
+  [['founder','Dewan, is that smoke?'], ['shooter','Steam. Mostly steam.']],
+  [['gamer','Save me a plate.'], ['shooter','You still owe me three plates.']],
   [['scroller','Who finished the last of the chin chin?'], ['founder','Not me.'], ['gamer','…not me either.']],
   [['terdoo','Ebun, Saturday. Don’t be late.'], ['chess','I’ll bring the dictionary.']],
   [['producer','Terdoo, you owe me a rematch.'], ['terdoo','Bring better vowels.']],
@@ -1486,16 +1527,18 @@ function boardArm(f, A, mine, dt, lean){
     b.spine.rotateX((.26 + .22*far)*f.rw*lean); b.chest.rotateX((.06 + .1*far)*f.rw*lean);
     f.t.reach('R', v3, Math.min(1, f.rw), dirOf(q, -1, -.4, -.3), dirOf(q, 0, -.55, 1), dirOf(q, 0, -1, 0), 'pinch'); }
 }
-// Dewan's hands on the camera; as it hangs (0..1) it drops on its strap and the hands let go
-function camHold(f, hang){
-  const camP = f.cam.parent, hold = Math.max(0, 1 - hang*1.5); camP.visible = true; camP.position.copy(f.camBase); camP.position.y -= .16*hang; f.cam.rotation.x = THREE.MathUtils.lerp(f.cam.rotation.x, 1.3, hang);
+// someone's hands on the camera; as it hangs (0..1) it drops on its strap and the hands let go. at: what the lens points at
+function camHold(f, hang, at){
+  const g = rcam.g, hold = Math.max(0, 1 - hang*1.5), since = clockT - rcam.shotAt; g.position.copy(rcam.base); g.position.y -= .16*hang;
+  let pitch = 0; if (at){ g.getWorldPosition(v3); pitch = THREE.MathUtils.clamp(Math.atan2(v3.y - at.y, Math.hypot(at.x - v3.x, at.z - v3.z)), -.2, 1); }
+  rcam.cam.rotation.x = THREE.MathUtils.lerp(pitch, 1.3, hang) - (since < .5 ? .05*Math.sin(since/.5*Math.PI) : 0); rcam.flash.material.opacity = since < .12 ? 1 - since/.12 : 0;
   if ((hold > .5) !== f.grip){ f.grip = hold > .5; f.t.hand('L', f.grip ? 'grip' : 'relax'); f.t.hand('R', f.grip ? 'grip' : 'relax'); }
   camGrip(f, hold);
 }
 function camGrip(f, hold){
-  if (hold < .01) return; f.cam.updateWorldMatrix(true, false); f.cam.getWorldQuaternion(dewQ);
+  if (hold < .01) return; rcam.cam.updateWorldMatrix(true, false); rcam.cam.getWorldQuaternion(dewQ);
   const rt = dirOf(dewQ, 1, 0, 0), fw = dirOf(dewQ, 0, 0, 1), up = dirOf(dewQ, 0, 1, 0);
-  for (const [s,S] of [[1,'L'],[-1,'R']]){ f.cam.localToWorld(v3.set(s*.075, -.012, -.004));
+  for (const [s,S] of [[1,'L'],[-1,'R']]){ rcam.cam.localToWorld(v3.set(s*.075, -.012, -.004));
     f.t.reach(S, v3, hold, rt.clone().multiplyScalar(s).addScaledVector(up, -1.2), fw.clone().addScaledVector(rt, -s*.3), rt.clone().multiplyScalar(-s)); }
 }
 function animate(){
@@ -1627,51 +1670,10 @@ function animate(){
     else if (on) f.t.look(camera.position, true, dt); else { figs.pacer.head.getWorldPosition(v3); lookAt(f, v3, up > .2, dt); }
     if (draw > .5 && !sketchCtl.busy) drawSketch();
   }
-  // Dewan: walks between spots round the room and shoots what's there (the pizza, the chess, the plant, Joseph at the desk).
-  // Lines up the shot, then the flash fires; when clicked the camera turns on you; when you borrow it, the hands are free
-  if (!figs.shooter.visit){ const f = figs.shooter, on = active?.id === 'shooter', lend = photoCtl.busy, w = f.walk, A = f.t.act, sub = w.guest ? w.guest.head.getWorldPosition(dewV) : DSPOTS[w.i].at();
-    // something waiting to go on the wall: off to the board, round the plant
-    if (pinQ.length && w.state === 'shoot' && !on && !lend && !w.guest && !modes.current){ w.route = PIN_ROUTE.map(p => p.clone()); w.pin = true; w.state = 'walk'; toast('Dewan is pinning it up on the wall.'); }
-    if (w.state === 'shoot' && t > w.until && !on && !lend && !w.guest && !modes.current){ let j; do j = rand()*DSPOTS.length|0; while (j === w.i); w.i = j; w.state = 'walk'; }
-    let want = 0;
-    if (w.state === 'walk' && !on && !lend){ const P = w.route?.length ? w.route[0] : DSPOTS[w.i].p; v3.set(P.x - f.root.position.x, 0, P.z - f.root.position.z); const d = v3.length();
-      if (d < .03){ if (w.route?.length){ w.route.shift(); if (!w.route.length && w.pin) w.state = 'pinaim'; } else w.state = 'aim'; }
-      else { want = .42*Math.min(1, .3 + d/.4); turnTo(w, Math.atan2(v3.x, v3.z), dt*5); v3.multiplyScalar(Math.min(f.spd*dt, d)/d); f.root.position.add(v3); } }
-    if (w.state === 'aim' && turnTo(w, Math.atan2(sub.x - f.root.position.x, sub.z - f.root.position.z), dt*3) < .03){ w.state = 'shoot'; w.until = t + 16 + rand()*14; f.nextShot = t + 1.5; }
-    if (w.state === 'pinaim' && turnTo(w, Math.PI/2, dt*4) < .03){ w.state = 'pin'; w.pinT = 0; w.item = null; }
-    const pinning = w.state === 'pin' || w.state === 'pinaim';
-    // each one: take it off the pile, reach up, press it on, hand back down; then back out the way he came and shoot the plant
-    if (w.state === 'pin'){
-      if (!w.item && pinQ.length){ const q = pinQ.shift(); w.slot = nextSlot(); w.item = pinItem(q.c); w.placed = false; room.add(w.item); }
-      // a sidestep along the wall first, so the spot is in front of his right hand
-      const dz = board.localToWorld(pinV.set(SLOTS[w.slot ?? 0][0], 0, 0)).z - .1 - f.root.position.z;
-      if (w.pinT === 0 && Math.abs(dz) > .01){ f.root.position.z += Math.sign(dz)*Math.min(Math.abs(dz), .5*dt); want = .2; } else w.pinT += dt;
-      if (w.item && !w.placed && w.pinT > .75){ room.remove(w.item); place(w.item, w.slot); w.placed = true; }
-      if (w.pinT > 2.0){ w.pinT = 0; w.item = null;
-        if (!pinQ.length){ w.pin = false; w.route = [PIN_ROUTE[1].clone(), PIN_ROUTE[0].clone()]; w.i = 2; w.state = 'walk';
-          say('shooter', ['Up on the wall.', 'That one’s a keeper.', 'The gallery’s looking good.'][rand()*3|0], 2.4); } } }
-    f.root.rotation.y = w.yaw;
-    f.spd += (want - f.spd)*Math.min(1, dt*4); const g = THREE.MathUtils.clamp(f.spd/.42, 0, 1);
-    A.Walk.setEffectiveWeight(g); A.Idle.setEffectiveWeight(1 - g); A.Walk.timeScale = Math.max(.3, f.spd/f.stride);
-    spring(f, 'lendK', lend ? 1 : 0, 6, dt); f.pinK = (f.pinK || 0) + ((pinning ? 1 : 0) - (f.pinK || 0))*Math.min(1, dt*5);
-    const hang = Math.max(g, f.pinK), hold = THREE.MathUtils.clamp(1 - Math.max(f.lendK, hang*1.5), 0, 1);
-    if ((hold > .5) !== f.grip){ f.grip = hold > .5; f.t.hand('L', f.grip ? 'grip' : 'relax'); f.t.hand('R', f.grip ? 'grip' : 'relax'); }
-    if (w.state === 'shoot' && t > f.nextShot && !lend){ f.shotAt = t; f.nextShot = t + 3.5 + rand()*3; }
-    const since = t - f.shotAt, fl = since < .12 ? 1 - since/.12 : 0, dip = since < .5 ? Math.sin(since/.5*Math.PI) : 0;
-    f.flashBulb.material.opacity = fl;   // (just the bulb: a real flash lit the whole room every few seconds)
-    f.t.mixer.update(dt); f.t.tick(dt);
-    const shootK = (1 - f.lookW)*(1 - hang); f.t.bones.spine.rotateX(.06*shootK + .03*dip);
-    // the lens points at the subject, at you when you click, and hangs down on its strap while Dewan walks
-    const camP = f.cam.parent; camP.visible = f.lendK < .5; camP.position.copy(f.camBase); camP.position.y -= .16*hang;
-    camP.getWorldPosition(v3); const pitch = THREE.MathUtils.clamp(Math.atan2(v3.y - sub.y, Math.hypot(sub.x - v3.x, sub.z - v3.z)), -.2, 1.0);
-    f.cam.rotation.x = THREE.MathUtils.lerp(THREE.MathUtils.lerp(pitch, 1.3, hang), -.15, f.lookW) - .05*dip;
-    camGrip(f, hold);
-    if (w.state === 'pin'){ const T = w.pinT, k = T < .7 ? THREE.MathUtils.smoothstep(T/.7, 0, 1) : T < 1.4 ? 1 : 1 - THREE.MathUtils.smoothstep((T - 1.4)/.6, 0, 1);
-      board.localToWorld(pinV.set(SLOTS[w.slot][0], SLOTS[w.slot][1] - .07, .05));
-      f.t.reach('R', pinV, k, dewV.set(-1, 0, 0).applyQuaternion(f.root.quaternion).add(V(0, -1.2, 0)), PIN_UP, pinN.set(0, 0, -1).transformDirection(board.matrixWorld));   // palm flat on the board, fingers up
-      if (w.item && !w.placed){ f.t.bones.handR.getWorldPosition(w.item.position); board.getWorldQuaternion(w.item.quaternion); w.item.position.x += .03; } }
-    lookAt(f, on || lend ? camera.position : pinning ? board.localToWorld(pinV.set(SLOTS[w.slot ?? 0][0], SLOTS[w.slot ?? 0][1], 0)) : sub, on || lend || pinning || w.state !== 'walk', dt);
-  }
+  // Dewan: at the stove; looks up when you click or ask
+  if (!figs.shooter.visit){ const f = figs.shooter, on = active?.id === 'shooter'; f.t.mixer.update(dt); f.t.tick(dt); kitchen.cook(f, dt, 1);
+    lookAt(f, on || kitchen.lookUp ? camera.position : kitchen.look(), true, dt); }
+  kitchen.update(dt, t, isDay);
   // Ebunrere: thinks (strokes the beard), then leans in and moves a piece with the right hand; the board module decides which and when
   if (!figs.chess.visit){ const f = figs.chess, on = active?.id === 'chess', A = chessCtl.anim, b = f.t.bones, a = f.t.act.Chess, q = f.root.quaternion, d = (x,y,z) => new THREE.Vector3(x,y,z).applyQuaternion(q);
     chessCtl.update(dt, on);
@@ -1717,6 +1719,8 @@ function animate(){
   }
   // the room door
   doorA += ((doorOpen ? 1.45 : 0) - doorA)*Math.min(1, dt*3); hinge.rotation.y = -doorA; corridor.visible = doorA > .02;
+  // the football: a hop and a roll there and back
+  if (kick > 0){ kick = Math.max(0, kick - dt*.55); const k = 1 - kick; ball.position.set(1.15 + .32*Math.sin(k*Math.PI), .105 + .22*Math.abs(Math.sin(k*Math.PI*3))*kick, 2.95 + .5*Math.sin(k*Math.PI)); ball.rotation.x += dt*5*Math.cos(k*Math.PI); }
   // fridge door
   fridgeAngle += ((fridgeOpen ? 1.75 : 0) - fridgeAngle) * Math.min(1, dt*6);
   fDoor.rotation.y = fridgeAngle; fridgeLight.intensity = fridgeAngle / 1.75 * 1.6;
@@ -1743,17 +1747,23 @@ function animate(){
   // camera
   walkKeys(Math.min(raw, .05));
   if (ringT < 1){ ringT = Math.min(1, ringT + raw*1.5); ring.visible = ringT < 1; ring.material.opacity = (1 - ringT)*.85; ring.scale.setScalar(.6 + ringT*.9); }
+  let dolly = 1;
   if (tween){
     let k = Math.min(1, (performance.now()-tween.s)/tween.d);
     const e = k < .5 ? 4*k*k*k : 1 - Math.pow(-2*k+2,3)/2;
     camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e);
-    if (k === 1){ const d = tween.done; tween = null; d && d(); }
-    camWant = 0;
+    if (k === 1){ const d = tween.done; if (!tween.stay) out = false; tween = null; d && d(); }
+    camWant = camAt = 0;
   }
-  else if (camWant){ camV.copy(camera.position).sub(controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(camV, camWant); }   // the distance you chose, before the walls cut it short
+  else {
+    // a wheel or a pinch since the last frame: that's a new distance to keep (further from where you'd chosen, nearer from where you are)
+    const d = camera.position.distanceTo(controls.target); if (camAt && Math.abs(d/camAt - 1) > 1e-4) dolly = d/camAt;
+    if (dolly > 1) camWant = Math.max(camWant, camAt)*dolly; else if (dolly < 1) camWant = d;
+    if (camWant){ camV.copy(camera.position).sub(controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(camV, camWant); } }   // the distance you chose, before the walls cut it short
   controls.update();
   camWant = camera.position.distanceTo(controls.target);
-  keepInside();
+  stepOut(dolly); keepInside(); camAt = tween ? 0 : camera.position.distanceTo(controls.target);
+  wallsTick(camera.position);
   groundTick();
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
@@ -1762,15 +1772,16 @@ function animate(){
 addEventListener('resize', ()=>{
   camera.aspect = innerWidth/innerHeight; camera.fov = viewFov(); camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  if (strict) strictLimits(true);
   modes.current?.resize?.();
 });
 
-/* ---------- the pinboard: Dewan pins up your photos and Will's sketches ---------- */
-// on the right-hand wall above Joshua's plant; Dewan gets to it between the plant and the stand
+/* ---------- the pinboard: your photos, Will's sketches and what the others shoot ---------- */
+// on the right-hand wall above Joshua's plant; whoever is pinning gets to it between the plant and the stand
 const BOARD = { y:1.27, z:-.775, w:.75, h:.5 }, pinV = new THREE.Vector3(), pinN = new THREE.Vector3(), PIN_UP = new THREE.Vector3(0, 1, 0);
 const corkT = canvasTex(256, 170, (g,w,h)=>{ g.fillStyle = '#b8895a'; g.fillRect(0,0,w,h);
   for (let i=0;i<1400;i++){ g.fillStyle = rand() < .5 ? 'rgba(110,70,35,.35)' : 'rgba(225,190,140,.35)'; g.fillRect(rand()*w, rand()*h, 1 + rand()*2, 1 + rand()*2); } });
-const board = new THREE.Group(); board.position.set(W/2 - .012, BOARD.y, BOARD.z); board.rotation.y = -Math.PI/2; room.add(board);
+const board = new THREE.Group(); board.position.set(W/2 - .012, BOARD.y, BOARD.z); board.rotation.y = -Math.PI/2; WALL.E.add(board);
 board.add(box(BOARD.w + .05, BOARD.h + .05, .022, mat(0x7a4e2c)));
 const cork = new THREE.Mesh(new THREE.PlaneGeometry(BOARD.w, BOARD.h), mat(0xffffff, { map:corkT.tex, roughness:1 })); cork.position.z = .0115; cork.receiveShadow = true; board.add(cork);
 const SLOTS = [[-.245,.115],[0,.125],[.245,.105],[-.245,-.115],[0,-.11],[.245,-.12]], pinned = new Array(SLOTS.length).fill(null);
@@ -1792,9 +1803,17 @@ const nextSlot = () => { const free = pinned.findIndex(p => !p); return free >= 
 for (const [i, bg, lines] of [[1, '#ffe66b', ['MVP', 'friday!!']], [3, '#ff9bc0', ['who ate my', 'indomie?']]]){
   const c = canvasTex(128, 128, g=>{ g.fillStyle = bg; g.fillRect(0,0,128,128); g.fillStyle = '#2a2826'; g.font = '700 22px "Space Grotesk", sans-serif'; g.textAlign = 'center'; lines.forEach((l, k) => g.fillText(l, 64, 58 + k*28)); }).canvas;
   place(pinItem(c, .13), i); }
-// what the games hand over: a copy, queued for Dewan's next trip to the board
+// what the games hand over: a copy, queued for the next person to go and pin it up
 const pinQ = [], PIN_ROUTE = [V(2.0, 0, -.27), V(2.8, 0, -.27), V(2.8, 0, -.76)];
-ctx.pin = (canvas) => { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); pinQ.push({ c }); if (pinQ.length > SLOTS.length) pinQ.shift(); };
+const pins = { q:pinQ, route:PIN_ROUTE,
+  add(canvas){ const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); if (reduce) return place(pinItem(c), nextSlot()); pinQ.push(c); if (pinQ.length > SLOTS.length) pinQ.shift(); },
+  take(){ const g = pinItem(pinQ.shift()), slot = nextSlot(); room.add(g); return { g, slot, done:false }; },
+  z:i => board.localToWorld(pinV.set(SLOTS[i.slot][0], 0, 0)).z - .1, look:i => board.localToWorld(new THREE.Vector3(SLOTS[i.slot][0], SLOTS[i.slot][1], 0)),
+  press(i){ room.remove(i.g); place(i.g, i.slot); i.done = true; }, drop(i){ if (!i.done) pins.press(i); },
+  // palm flat on the board, fingers up; the print is in the hand until it's pressed on
+  reach(f, i, k){ board.localToWorld(pinV.set(SLOTS[i.slot][0], SLOTS[i.slot][1] - .07, .05)); f.t.reach('R', pinV, k, dewV.set(-1, 0, 0).applyQuaternion(f.root.quaternion).add(V(0, -1.2, 0)), PIN_UP, pinN.set(0, 0, -1).transformDirection(board.matrixWorld));
+    if (!i.done){ f.t.bones.handR.getWorldPosition(i.g.position); board.getWorldQuaternion(i.g.quaternion); i.g.position.x += .03; } } };
+ctx.pin = canvas => pins.add(canvas);
 
 /* ---------- grounding: soft shadows where things meet, under furniture and under people ---------- */
 // (painted, not computed: they can't flicker, and they cost a few quads)
@@ -1813,15 +1832,15 @@ const unitG = new THREE.PlaneGeometry(1, 1);
     m.position.set(c.x, .009, c.z); m.renderOrder = 1; if (o.userData.moves) o.attach(m); else room.add(m); } }
 // along every wall: where it meets the floor and the ceiling, and up the corners
 const DOORZ = [-2.3, -1.34];
-for (const [nx, nz, L] of [[0,1,W], [0,-1,W], [1,0,D], [-1,0,D]]){
-  const pv = new THREE.Group(); pv.position.set(-nx*W/2, 0, -nz*D/2); pv.rotation.y = Math.atan2(nx, nz); room.add(pv);
+for (const [nx, nz, L, K] of [[0,1,W,'N'], [0,-1,W,'S'], [1,0,DL,'W'], [-1,0,DL,'E']]){
+  const pv = new THREE.Group(); pv.position.set(-nx*W/2, 0, nz ? (nz > 0 ? -D/2 : ZF) : ZC); pv.rotation.y = Math.atan2(nx, nz); WALL[K].add(pv); pv.updateMatrixWorld(true);
   const right = nx === -1;                                     // the wall with the door in it: local x runs along world z
   const strip = (x0, x1, w, y, z, rx, flipY, o, rz = 0) => { const m = new THREE.Mesh(unitG, aoM(seamT, o)); m.scale.set(x1 - x0, flipY ? -w : w, 1);
     m.position.set((x0 + x1)/2, y, z); m.rotation.set(rx, 0, rz); m.renderOrder = 1; pv.add(m); return m; };
-  strip(-L/2, L/2, .45, .003, .225, -Math.PI/2, false, .3);                 // floor, dark at the wall
-  strip(-L/2, L/2, .5, H - .003, .25, Math.PI/2, true, .2);                // ceiling
+  WALL.roof.attach(strip(-L/2, L/2, .5, H - .003, .25, Math.PI/2, true, .2));                // ceiling
+  room.attach(strip(-L/2, L/2, .45, .003, .225, -Math.PI/2, false, .3));                    // floor, dark at the wall
   strip(-L/2, L/2, .35, H - .175, .003, 0, false, .16);                     // top of the wall
-  for (const [x0, x1] of right ? [[-L/2, DOORZ[0]], [DOORZ[1], L/2]] : [[-L/2, L/2]]) strip(x0, x1, .3, .15, .003, 0, true, .2);   // foot of the wall
+  for (const [x0, x1] of right ? [[-L/2, DOORZ[0] - ZC], [DOORZ[1] - ZC, L/2]] : [[-L/2, L/2]]) strip(x0, x1, .3, .15, .003, 0, true, .2);   // foot of the wall
   for (const s of [-1, 1]){ if (right && s === -1) continue;               // (the door is right by that corner)
     const m = strip(0, H, .32, H/2, .003, 0, false, .15, -s*Math.PI/2); m.scale.set(H, .32, 1); m.position.x = s*(L/2 - .16); }
 }
@@ -1897,7 +1916,11 @@ function groundTick(){
 
 /* ---------- visits: people join each other's games, sit with each other, and wander (room-visits.js) ---------- */
 let cubeG = null, padG = null;
-const visits = createVisits({ THREE, room, figs, W, D, rand, LITE, reduce, camera, modes, turnTo, dirOf, lookAt, chairs, BUNK, GARD, CHESS, cubeTurn, boardArm, camHold,
+// the walls that the sun comes past leave a shadow behind when they drop away
+for (const k of ['N','W']){ const g = ghosts[k] = new THREE.Group(), gm = new THREE.MeshBasicMaterial({ colorWrite:false, depthWrite:false }); g.visible = false; room.add(g); room.updateMatrixWorld(true);
+  WALL[k].traverse(o => { if (o.isMesh && o.castShadow && !o.userData.outline){ const m = new THREE.Mesh(o.geometry, gm); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.castShadow = true; m.raycast = () => {}; g.add(m); } }); }
+
+const visits = createVisits({ THREE, room, figs, W, D, ZF, rand, LITE, reduce, camera, modes, turnTo, dirOf, lookAt, chairs, BUNK, GARD, CHESS, cubeTurn, boardArm, camHold, kitchen, rcam, pins, photo:photoCtl, pizza, day:()=>isDay, name:id=>P(id).name, toast,
   bunkA:bunkA.position, bunkB:bunkB.position, gamerChair:chair, words:wordsCtl, chess:chessCtl, cube:cubeCtl, sketch:sketchCtl, active:()=>active, now:()=>clockT,
   cube2:()=>cubeG || (cubeG = makeCube()), pad2:()=>padG || (padG = makePad()), screen:k => (k === 'game' ? gLaptop : mLaptop).getWorldPosition(new THREE.Vector3()).add(V(0, .1, 0)),
   laugh:()=>{ nextLol = Math.min(nextLol, clockT + .2); }, fridge:o=>{ fridgeOpen = o; },
@@ -1905,10 +1928,10 @@ const visits = createVisits({ THREE, room, figs, W, D, rand, LITE, reduce, camer
     if (new Set(acts).size > 1) return; banter.next = Math.max(banter.next, clockT + 9); talk(lines, ids.length > 1 ? [[ids[0], ids[1]], [ids[1], ids[0]]] : []); },
   // who can get up and go (or, as a host, be joined) right now
   free(id, host){ const f = figs[id];
-    switch (id){ case 'sleeper': return false; case 'shooter': return f.walk.state === 'shoot' && !pinQ.length && !photoCtl.busy; case 'pacer': return f.walk.state === 'walk' && !f.walk.meet && !cubeCtl.busy;
+    switch (id){ case 'sleeper': return false; case 'shooter': return !kitchen.wild; case 'pacer': return f.walk.state === 'walk' && !f.walk.meet && !cubeCtl.busy;
       case 'chess': return host || !chessCtl.anim.piece; case 'terdoo': return host || !wordsCtl.anim.piece; case 'scroller': return host || clockT - lolAt > 2; case 'gamer': return !runCtl.busy && clockT - celebrateAt > 2;
       case 'producer': return !beatCtl.busy; case 'gardener': return !plantCtl.busy; case 'artist': return !sketchCtl.busy; case 'founder': return !f.waved; default: return true; } },
-  ignore:[figs.gardener.can.parent], keepOff:[[chessCtl.board.position.x, chessCtl.board.position.z, .22], [pizza.position.x, pizza.position.z, .2], [bowl.position.x, bowl.position.z, .14], [-1.68, .35, .24]] });
+  ignore:[figs.gardener.can.parent, ...Object.values(WALL)], keepOff:[[1.2, 3.1, .25], [chessCtl.board.position.x, chessCtl.board.position.z, .22], [pizza.position.x, pizza.position.z, .2], [bowl.position.x, bowl.position.z, .14], [-1.68, .35, .24]] });
 
 drawGame(0); drawMovie(0); drawPhone(0); drawBeat(0);
 requestAnimationFrame(animate);

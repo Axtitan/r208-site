@@ -2,13 +2,13 @@
    Each visit is a little script (a generator) stepped once a frame. While someone is on one, f.visit is set and room-208.js leaves them to this file. */
 
 export function createVisits(d){
-  const { THREE, room, figs, W, D, rand, LITE, camera, modes, turnTo, dirOf, lookAt, chairs } = d, V = (x, y, z) => new THREE.Vector3(x, y, z), Vec = THREE.Vector3;
+  const { THREE, room, figs, W, D, ZF, rand, LITE, camera, modes, turnTo, dirOf, lookAt, chairs } = d, V = (x, y, z) => new THREE.Vector3(x, y, z), Vec = THREE.Vector3;
   const on = new Map();                                               // id -> the visit they're on
   const clamp = THREE.MathUtils.clamp, ease = k => k*k*(3 - 2*k), fwd = y => V(Math.sin(y), 0, Math.cos(y)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-  const t1 = new Vec(), t2 = new Vec(), q1 = new THREE.Quaternion(), qI = new THREE.Quaternion();
+  const t1 = new Vec(), t2 = new Vec(), q1 = new THREE.Quaternion(), t3 = new THREE.Quaternion(), Y = new Vec(0, 1, 0);
 
   /* ---------- finding a way round the furniture: a grid, A*, then the corners pulled straight ---------- */
-  const C = .1, NX = Math.round(W/C), NZ = Math.round(D/C), solid = new Uint8Array(NX*NZ), INF = .17;
+  const C = .1, NX = Math.round(W/C), NZ = Math.round((ZF + D/2)/C), solid = new Uint8Array(NX*NZ), INF = .17;
   const cx = x => clamp(Math.floor((x + W/2)/C), 0, NX - 1), cz = z => clamp(Math.floor((z + D/2)/C), 0, NZ - 1), px = i => (i % NX + .5)*C - W/2, pz = i => ((i/NX | 0) + .5)*C - D/2;
   function block(g, x0, x1, z0, z1){ for (let z = cz(z0); z <= cz(z1); z++) for (let x = cx(x0); x <= cx(x1); x++) g[z*NX + x] = 1; }
   { const bx = new THREE.Box3(), s = new Vec(), skip = new Set([...Object.values(figs).map(f => f.root), ...chairs.map(c => c.g), ...(d.ignore || [])]);
@@ -18,7 +18,7 @@ export function createVisits(d){
       if (bx.max.y < .13 || bx.min.y > .5 || s.x > 2.4 || s.z > 2.4) continue;
       block(solid, bx.min.x - INF, bx.max.x + INF, bx.min.z - INF, bx.max.z + INF); }
     for (const p of d.keepOff || []) block(solid, p[0] - p[2], p[0] + p[2], p[1] - p[2], p[1] + p[2]);
-    block(solid, -W/2, -W/2 + .22, -D/2, D/2); block(solid, W/2 - .22, W/2, -D/2, D/2); block(solid, -W/2, W/2, -D/2, -D/2 + .2); block(solid, -W/2, W/2, D/2 - .2, D/2); }
+    block(solid, -W/2, -W/2 + .22, -D/2, ZF); block(solid, W/2 - .22, W/2, -D/2, ZF); block(solid, -W/2, W/2, -D/2, -D/2 + .2); block(solid, -W/2, W/2, ZF - .2, ZF); }
   // pockets nobody can walk to count as solid too
   { const seen = new Uint8Array(NX*NZ), q = [cz(.1)*NX + cx(-.7)]; seen[q[0]] = 1; for (let h = 0; h < q.length; h++) for (const n of [q[h] - 1, q[h] + 1, q[h] - NX, q[h] + NX]) if (!solid[n] && !seen[n]){ seen[n] = 1; q.push(n); } for (let i = 0; i < solid.length; i++) if (!seen[i]) solid[i] = 1; }
   // what's in the way right now: the furniture, plus chairs and whoever is standing or sitting about
@@ -53,12 +53,14 @@ export function createVisits(d){
       if (dist < (path.length > 1 ? .07 : .02)){ path.shift(); continue; }
       const want = Math.atan2(t1.x, t1.z), off = turnTo(v, want, v.dt*6), last = path.length === 1;
       // give way to anyone crossing just ahead, for a moment
-      let ahead = false; if (free <= 0) for (const o of Object.values(figs)){ if (o === v.f) continue; const ov = on.get(idOf(o)); if (!(ov?.walking || (o === figs.pacer && !ov) || (o === figs.shooter && o.spd > .1))) continue;
+      let ahead = false; if (free <= 0) for (const o of Object.values(figs)){ if (o === v.f) continue; const ov = on.get(idOf(o)); if (!(ov?.walking || (o === figs.pacer && !ov))) continue;
         t2.subVectors(o.root.position, P).setY(0); const r = t2.length(); if (r < .45 && t2.dot(fwd(v.yaw)) > .12 && !ov?.held) ahead = true; }
       v.held = ahead; if (ahead){ if ((stuck += v.dt) > 1.6){ free = 1.4; stuck = 0; } } else { stuck = 0; free -= v.dt; }
       v.want = v.paused || ahead ? 0 : .5*(last ? Math.min(1, .3 + dist/.4) : 1)*Math.max(.12, Math.cos(Math.min(1.5, off)));
       P.addScaledVector(t1, Math.min(v.spd*v.dt, dist)/dist); yield; }
     v.want = 0; v.walking = v.held = false; P.x = goal.x; P.z = goal.z; if (yaw !== undefined) yield* turn(v, yaw); }
+  // straight there, for spots too tight for the grid
+  function* straight(v, p){ const P = v.f.root.position; for (;;){ t1.set(p.x - P.x, 0, p.z - P.z); const l = t1.length(); if (l < .02) break; turnTo(v, Math.atan2(t1.x, t1.z), v.dt*5); v.want = v.paused ? 0 : .42*Math.min(1, .3 + l/.4); P.addScaledVector(t1, Math.min(v.spd*v.dt, l)/l); yield; } v.want = 0; }
   // chairs: pulled out, pushed in, picked up by the back rail and carried
   const behind = (p, yaw, r = .42) => p.clone().addScaledVector(fwd(yaw), -r);
   function* grab(v, c, lift = 0){ v.carry = c; c.by = v; v.lift = 0; v.grip = 0; hands(v, 'grip'); yield* over(v, .45, k => v.grip = k); if (lift) yield* over(v, .35, k => v.lift = lift*k); }
@@ -98,7 +100,7 @@ export function createVisits(d){
     if (v.id === 'scroller'){ f.phone.visible = false; f.phoneLight.intensity = 0; } if (v.id === 'artist') f.pencil.visible = false;
     if (r){ const o = f[r[0]]; o.visible = true; v.prop = { o, parent:o.parent, p:o.position.clone(), q:o.quaternion.clone(), s:o.scale.clone() }; room.attach(o); const p0 = o.position.clone(), q0 = o.quaternion.clone(), qn = new THREE.Quaternion().setFromEuler(new THREE.Euler(...r[2])), pn = V(...r[1]);
       yield* over(v, .55, k => { o.position.lerpVectors(p0, pn, k); o.position.y += .06*Math.sin(k*Math.PI); o.quaternion.slerpQuaternions(q0, qn, k); }); }
-    if (v.id === 'gardener' || v.id === 'shooter') yield* over(v, .6, k => v.stow = k);
+    if (v.id === 'shooter'){ yield* over(v, .6, k => v.stow = k); d.kitchen.putBack(); } if (v.id === 'gardener') yield* over(v, .6, k => v.stow = k);
     if (v.id === 'pacer') f.cube.g.visible = false; }
   function* pickUp(v){
     const f = v.f, h = v.prop;
@@ -109,8 +111,8 @@ export function createVisits(d){
   function restore(v){ const f = v.f, h = v.prop; if (h){ h.parent.add(h.o); h.o.position.copy(h.p); h.o.quaternion.copy(h.q); h.o.scale.copy(h.s); v.prop = null; } v.stow = 0;
     if (v.id === 'scroller') f.phone.visible = true; if (v.id === 'artist') f.pencil.visible = true; if (v.id === 'pacer') f.cube.g.visible = true;
     if (v.id === 'gardener') f.can.parent.position.y = v.canY;
-    const g = { producer:['type','type'], artist:['grip','pinch'], gardener:['relax','grip'], founder:['relax','open'], chess:['relax','relax'], terdoo:['relax','relax'], scroller:['relax','grip'] }[v.id] || ['grip','grip']; f.t.hand('L', g[0]); f.t.hand('R', g[1]);
-    if (v.id === 'shooter') f.grip = true; if (v.id === 'pacer') f.handsOff = false; }
+    const g = { producer:['type','type'], artist:['grip','pinch'], gardener:['relax','grip'], founder:['relax','open'], chess:['relax','relax'], terdoo:['relax','relax'], scroller:['relax','grip'], shooter:['grip','relax'] }[v.id] || ['grip','grip']; f.t.hand('L', g[0]); f.t.hand('R', g[1]);
+    if (v.id === 'shooter'){ f.kh = false; f.lg = true; } if (v.id === 'pacer') f.handsOff = false; }
   function* leaveHome(v){
     const h = v.h, P = v.f.root.position; yield* putDown(v);
     if (h.swivel !== undefined){ const y0 = v.yaw, dy = wrap(h.swivel - y0); yield* over(v, 1, k => { v.yaw = y0 + dy*k; d.gamerChair.rotation.y = v.yaw; }); }
@@ -132,6 +134,22 @@ export function createVisits(d){
   function* sitWithChair(v, c, p, yaw, clip, secs, tick, lines, set, end){
     heldChair(v, c); yield* carryTo(v, c, p, yaw); yield* sit(v, { p, yaw, clip, depth:.29 }); set?.(); yield* stay(v, secs, tick, lines); end?.(); yield* rise(v);
     yield* walk(v, behind(c.g.position, yaw), yaw); yield* grab(v, c, .11); yield* walk(v, behind(c.p, c.yaw), c.yaw); yield* drop(v); c.g.position.copy(c.p); c.g.rotation.y = c.yaw; c.held = null; v.chair = null; }
+  /* the room's camera: off the movie desk, round the room on its strap, and back */
+  function* takeCam(v){ const c = d.rcam, f = v.f; c.by = v; let K = 0; const at = c.g.getWorldPosition(new Vec()); v.reach = () => f.t.reach('R', at, K, dirOf(f.root.quaternion, -1, -.4, -.3), dirOf(f.root.quaternion, 0, -.5, 1), dirOf(f.root.quaternion, 0, -1, 0));
+    yield* over(v, .55, k => K = k); f.t.anchor('chest', V(0, 1.18, .3), c.g); c.base = c.g.position.clone(); c.baseQ = c.g.quaternion.clone(); v.cam = c; v.hang = 1; v.camK = 0; f.grip = false; yield* over(v, .6, k => { v.camK = k; K = 1 - k; }); v.reach = null; }
+  function* putCam(v){ const c = d.rcam, f = v.f; v.camAt = null; let K = 0; v.reach = () => f.t.reach('R', c.g.getWorldPosition(new Vec()), K, dirOf(f.root.quaternion, -1, -.4, -.3), dirOf(f.root.quaternion, 0, -.5, 1), dirOf(f.root.quaternion, 0, -1, 0)); yield* over(v, .6, k => { v.camK = 1 - k; K = k; }); dropCam(v); yield* over(v, .4, k => K = 1 - k); v.reach = null; hands(v, 'relax'); }
+  function dropCam(v){ v.cam = null; d.rcam.home(); }
+  const SHOTS = [ { p:V(.08, 0, .12), at:() => d.pizza.position.clone(), line:g => [[g,'Cold pizza. Great light, though.']] }, { p:V(1.0, 0, .9), who:'chess', line:g => [[g,'Ebun, look up. Smile.'], ['chess','I’m thinking. Later.']] },
+    { p:V(1.6, 0, -.45), who:'gardener', line:g => [[g,'You and the plant. Closer.'], ['gardener','Kelechi’s good side is the left.']] }, { p:V(-.9, 0, -1.05), who:'gamer', line:g => [[g,'Kotan, game face.'], ['gamer','This is my face.']] },
+    { p:V(-1.15, 0, 2.2), who:'shooter', line:g => [[g,'Chef, hold up the pan.'], ['shooter','Make the food look good.']] }, { p:V(-.85, 0, .95), who:'scroller', line:g => [[g,'Put the phone down. One second.'], ['scroller','It’s a candid. Shoot.']] },
+    { p:V(.35, 0, 3.0), at:() => V(.3, 1.2, ZF + 1), line:g => [[g,'The light through this window, honestly.']] } ];
+  // a trip to the board: each one off the pile, reach up, press it on, hand back down
+  function* pinUp(v){ const R = d.pins.route, P = v.f.root.position; yield* walk(v, R[0]); yield* straight(v, R[1]); yield* straight(v, R[2]); yield* turn(v, Math.PI/2);
+    for (let n = 0; d.pins.q.length && n < 3; n++){ const i = v.item = d.pins.take(); let k = 0; v.look = () => d.pins.look(i); v.reach = () => d.pins.reach(v.f, i, k);
+      for (let z; Math.abs(z = d.pins.z(i) - P.z) > .01;){ P.z += Math.sign(z)*Math.min(Math.abs(z), .5*v.dt); v.want = .2; yield; } v.want = 0;
+      yield* over(v, .7, x => k = x); d.pins.press(i); yield* wait(v, .6); yield* over(v, .6, x => k = 1 - x); }
+    v.reach = v.look = v.item = null; d.chat([[v.id, pick(['Up on the wall.', 'That one’s a keeper.', 'The gallery’s looking good.'])]]); yield* straight(v, R[1]); yield* straight(v, R[0]); }
+  const doing = (...ids) => [...on.values()].some(v => ids.includes(v.act.id));
   const ACTS = [
     { id:'beat', host:'producer', w:{ gamer:10, founder:2, artist:1, terdoo:1, shooter:.8, scroller:.7, chess:.7, gardener:.6, pacer:.6 }, where:'On the edge of Wright’s bunk, nodding along to a new beat.',
       *run(v){ yield* sit(v, { p:V(d.bunkA.x + .24, 0, d.bunkA.z + .27), yaw:Math.PI/2, clip:'SitNod', depth:.3 }); v.look = () => figs.producer.lap.getWorldPosition(t2).clone();
@@ -172,18 +190,30 @@ export function createVisits(d){
     { id:'phone', host:'scroller', w:{ founder:1.6, shooter:1, gamer:1, producer:.9, artist:.9, chess:.8, pacer:.8, terdoo:.8, gardener:.6 }, where:'On the end of Gbolahan’s bunk, watching the scroll.',
       *run(v){ yield* sit(v, { p:V(d.bunkB.x + .3, 0, d.bunkB.z + .25), yaw:Math.PI/2, clip:'SitBed', depth:.3 }); v.look = () => figs.scroller.phone.getWorldPosition(t2).clone(); let n = 9;
         yield* stay(v, 28 + rand()*10, s => { if (s > n){ n = s + 10; d.laugh(); } }, [ L(g => [['scroller','Look at this one. LOOK.'], [g,'Who posts this?']], g => [[g,'What’s the damage today?'], ['scroller','Nine point eight. Critical.']]), L(g => [[g,'Go to sleep.'], ['scroller','After this one.']]) ]); yield* rise(v); } },
-    { id:'photo', host:'shooter', w:{ founder:1.6, gamer:1, producer:1, artist:1, terdoo:1, chess:.9, gardener:.8, scroller:.8, pacer:.6 }, where:'In front of Dewan’s camera, finding the good side.',
-      *run(v){ const s = figs.shooter, f = fwd(s.walk.yaw), p = V(clamp(s.root.position.x + f.x*.95, -2, 2.4), 0, clamp(s.root.position.z + f.z*.95, -1.9, 2.2)), P = v.f.root.position; const path = plan(v, p); const to = path.length > 1 ? path.at(-2).distanceTo(p) < .5 ? path.at(-2) : p : p;
-        yield* walk(v, to); if (s.visit || s.walk.state !== 'shoot') return; s.walk.guest = v.f; s.walk.state = 'aim'; s.walk.until = d.now() + 40; yield* turn(v, Math.atan2(s.root.position.x - P.x, s.root.position.z - P.z)); v.look = () => head(s);
-        yield* stay(v, 13 + rand()*6, null, [ L(g => [['shooter','Chin up. Now look bored.'], [g,'I am bored.']], g => [[g,'Is this my good side?'], ['shooter','They’re all good sides.']]) ]); s.walk.guest = null; s.walk.until = Math.min(s.walk.until, d.now() + 4); } },
-    { id:'movie', w:{ founder:.7, gamer:.6, producer:.6, scroller:.7, chess:.5, gardener:.6, pacer:.5, terdoo:.6 }, where:'In a borrowed chair, halfway through the film.', ok:() => !!spare(),
+    { id:'kitchen', host:'shooter', w:{ founder:3, gamer:2.4, scroller:2, gardener:2, producer:1.8, pacer:1.6, artist:1.6, chess:1.6, terdoo:1.6 }, where:'At the kitchen counter, waiting on a plate.',
+      *run(v){ const k = d.kitchen; yield* walk(v, k.GUEST, 0); v.look = () => head(figs.shooter); let s = 0, K = 0;
+        yield* stay(v, 11, null, [ g => { const a = k.answer(); return [[g, pick(['What’s cooking?', 'What is that?', 'Is it ready?', 'That smells… like something.'])], ['shooter', a], [g, k.wild ? pick(['…is it looking at me?', 'Is that legal?', 'I’ll have a small one.', 'I’m telling the porter.']) : pick(['Plate. Now.', 'I smelled it from the bunks.', 'Extra for me.'])]]; } ]);
+        if (v.leave){ v.look = null; return; } k.serve(true); hands(v, 'relax', 'pinch'); v.reach = () => k.eat(v.f, s, v.dt, K); v.look = () => k.stove[2].getWorldPosition(t2).clone();
+        yield* stay(v, 15 + rand()*5, x => { s = x; K = Math.min(1, x/.5); }, [ L(g => [[g,'Okay. That’s unreal.'], ['shooter','I know.']], g => [['shooter','Honest review?'], [g,'Seven. Nine. Nine.']], g => [[g,'Needs salt.'], ['shooter','Needs you to leave my kitchen.']]) ]);
+        yield* over(v, .5, x => K = 1 - x); v.reach = v.look = null; k.serve(false); hands(v, 'relax'); } },
+    { id:'camera', key:'#camera', w:{ founder:2, artist:1.6, shooter:1.2, terdoo:1.2, gamer:1, chess:1, scroller:1, producer:1, gardener:1, pacer:.8 }, where:'Out with the room’s camera, looking for a good frame.', ok:() => !d.rcam.by && !d.photo.busy && !doing('movie','pin'),
+      *run(v){ const c = d.rcam, list = SHOTS.filter(s => s.who !== v.id).sort(() => rand() - .5), real = rand()*2 | 0; let n = 0; yield* walk(v, c.spot, Math.PI/2); yield* takeCam(v);
+        for (const s of list){ if (n >= 2 || v.leave) break; const f = s.who && figs[s.who]; if (f && (f.visit || on.has(s.who))) continue; const at = f ? () => head(f) : s.at; let a = at();
+          yield* walk(v, s.p, Math.atan2(a.x - s.p.x, a.z - s.p.z)); v.look = at; v.camAt = at; yield* over(v, .6, k => v.hang = 1 - k); let shot = 0; const mine = n === real;
+          yield* stay(v, 9, x => { if (x > 2.4 + shot*2.6 && shot < 3){ shot++; c.shotAt = d.now(); if (mine && shot === 1 && !d.modes.current){ a = at(); const l = c.cam.getWorldPosition(new Vec()).add(V(0, .12, 0)); l.addScaledVector(a.clone().sub(l).normalize(), .16); d.pins.add(d.photo.shootFrom(l, a.setY(a.y - .12), 'by ' + d.name(v.id))); } } }, [s.line]);
+          v.look = v.camAt = null; yield* over(v, .5, k => v.hang = k); n++; }
+        if (d.pins.q.length && !v.leave && !doing('plant')) yield* pinUp(v);
+        yield* walk(v, c.spot, Math.PI/2); yield* putCam(v); } },
+    { id:'pin', w:{ founder:3, artist:2, scroller:1, producer:1, gamer:1, gardener:1, terdoo:1, pacer:.6, chess:.6, shooter:.4 }, where:'At the pinboard, putting something up.', ok:() => d.pins.q.length > 0 && !doing('plant','camera','pin'),
+      *run(v){ d.toast(d.name(v.id) + ' is pinning it up on the wall.'); yield* pinUp(v); } },
+    { id:'movie', w:{ founder:.7, gamer:.6, producer:.6, scroller:.7, chess:.5, gardener:.6, pacer:.5, terdoo:.6 }, where:'In a borrowed chair, halfway through the film.', ok:() => !!spare() && !d.rcam.by,
       *run(v){ const p = V(1.62, 0, .45); yield* sitWithChair(v, spare(), p, Math.PI/2, 'Sit', 34 + rand()*14, null, [ L(g => [[g,'No spoilers.'], ['artist','Everyone’s seen it but you.']], g => [[g,'Who paused it here?'], ['artist','Pause it? It’s been looping since Monday.']]) ], () => { v.look = () => d.screen('movie'); }, () => { v.look = null; }); } },
     { id:'study', w:{ founder:.5, gardener:.5, chess:.5, producer:.4, scroller:.4, artist:.4 }, where:'At the study desk, getting one thing done.', ok:() => chairFree(chairs.find(c => c.id === 'desk1')),
       *run(v){ const c = chairs.find(c => c.id === 'desk1'); heldChair(v, c); yield* sit(v, { p:c.p.clone(), yaw:c.yaw, clip:'SitTable', depth:.29, push:.26, chair:c }); yield* stay(v, 26 + rand()*12); yield* rise(v); home(c); c.held = null; v.chair = null; } },
     { id:'fridge', w:{ founder:.6, gamer:.6, producer:.5, artist:.5, scroller:.6, pacer:.4, gardener:.4, shooter:.5, chess:.4 }, where:'At the fridge, hoping something changed.',
       *run(v){ const p = V(.92, 0, -1.78); yield* walk(v, p, Math.atan2(1.33 - p.x, -2.3 - p.z)); d.fridge(true); v.look = () => V(1.33, .45, -2.3); yield* stay(v, 6, null, [ g => [[g, pick(['Who finished the zobo?', 'One sachet of water and a lemon. Okay.', 'Still nothing. I’ll check again in ten minutes.'])]] ]); d.fridge(false); v.look = null; yield* wait(v, .4); } },
     { id:'window', w:{ founder:.5, gardener:.4, shooter:.4, artist:.4, terdoo:.5, chess:.3, producer:.3 }, where:'At the front window, taking five.',
-      *run(v){ const p = V(.2, 0, 2.22); yield* walk(v, p, .05); v.look = () => V(.35, 1.1, 4); yield* stay(v, 14 + rand()*6, null, [ g => [[g, pick(['NEPA just took light next door.', 'It’s going to rain.', 'Someone’s playing football in this heat.'])]] ]); v.look = null; } },
+      *run(v){ const p = V(.25, 0, ZF - .4); yield* walk(v, p, .05); v.look = () => V(.4, 1.1, ZF + 1.4); yield* stay(v, 14 + rand()*6, null, [ g => [[g, pick(['NEPA just took light next door.', 'It’s going to rain.', 'Someone’s playing football in this heat.'])]] ]); v.look = null; } },
   ];
   function home(c){ c.g.position.copy(c.p); c.g.rotation.y = c.yaw; c.by = null; }
 
@@ -193,7 +223,7 @@ export function createVisits(d){
     const f = figs[id], P = f.root.position, v = { id, f, act, host:act.host, n:serial++, dt:0, yaw:f.root.rotation.y, spd:0, want:0, w:{}, base:null, mix:1, mixT:.5, stow:0, leave:false, look:null, reach:null, grip:0, used:new Set() };
     v.h = { ...HOME[id], p:P.clone(), yaw:f.root.rotation.y }; if (v.h.lie) v.h.edge = V(d.bunkB.x + .24, 0, P.z + .12); if (id === 'gardener') v.canY = f.can.parent.position.y;
     // whatever clips are running now are where the first blend starts from
-    for (const n of id === 'pacer' ? ['CubeWalk','CubeIdle','Idle'] : id === 'shooter' ? ['Walk','Idle'] : [HOME[id].clip || 'Idle']){ const w = f.t.act[n].getEffectiveWeight(); if (w > .01) v.w[n] = w; }
+    for (const n of id === 'pacer' ? ['CubeWalk','CubeIdle','Idle'] : [HOME[id].clip || 'Idle']){ const w = f.t.act[n].getEffectiveWeight(); if (w > .01) v.w[n] = w; }
     v.hold = Object.keys(v.w); v.snap = { ...v.w }; v.base = HOME[id].clip || 'Idle'; if (id === 'pacer') f.walk.meet = null;
     v.gen = (function* (){ yield* leaveHome(v); yield* act.run(v); if (Object.keys(v.w).length && v.base !== 'loco'){ pose(v, 'loco', .5); yield* wait(v, .4); } yield* goHome(v); })();
     f.visit = v; on.set(id, v); if (act.id === 'cube') d.cube2(); return v; }
@@ -202,21 +232,21 @@ export function createVisits(d){
     const names = new Set([...Object.keys(tgt), ...Object.keys(v.snap || {})]); for (const n of names){ const a = A[n], w = (v.snap?.[n] || 0)*(1 - k) + (tgt[n] || 0)*k; v.w[n] = w; v.used.add(n); if (!a.isRunning()){ a.reset(); a.play(); } a.enabled = true; a.setEffectiveWeight(w); if (w < .002){ delete v.w[n]; } }
     A.Walk.timeScale = Math.max(.3, v.spd/v.stride); }
   function finish(v){
-    const f = v.f, A = f.t.act, h = v.h, keep = v.id === 'pacer' ? ['CubeWalk','CubeIdle','Idle'] : v.id === 'shooter' ? ['Walk','Idle'] : [h.clip || 'Idle'];
+    const f = v.f, A = f.t.act, h = v.h, keep = v.id === 'pacer' ? ['CubeWalk','CubeIdle','Idle'] : [h.clip || 'Idle'];
     restore(v); f.root.position.copy(h.p); f.root.rotation.y = h.yaw; if (h.swivel !== undefined) d.gamerChair.rotation.y = h.yaw; if (h.own) home(h.chair);
     if (v.chair){ home(v.chair); v.chair.held = null; v.chair = null; } if (v.carry){ v.carry.g.visible = true; v.carry.by = null; v.carry = null; }
     for (const n of v.used) if (!keep.includes(n) && A[n].isRunning()){ A[n].setEffectiveWeight(0); A[n].stop(); }
     for (const n of keep){ const a = A[n]; a.enabled = true; a.paused = false; if (!a.isRunning()) a.play(); a.timeScale = 1; a.setEffectiveWeight(n === (h.clip || 'Idle') ? 1 : 0); }
-    if (v.id === 'pacer'){ const w = f.walk; w.yaw = h.yaw; w.state = 'turn'; w.turnT = 0; w.yaw0 = h.yaw; f.spd = 0; f.gait = 0; } if (v.id === 'shooter'){ f.walk.yaw = h.yaw; f.spd = 0; f.walk.until = Math.max(f.walk.until, d.now() + 5); }
+    if (v.id === 'pacer'){ const w = f.walk; w.yaw = h.yaw; w.state = 'turn'; w.turnT = 0; w.yaw0 = h.yaw; f.spd = 0; f.gait = 0; }
     f.visit = null; on.delete(v.id); }
   // drop everything and be home this instant (a game with them is starting)
   function snap(v){
-    const id = v.act.id; v.gen.return?.(); if (id === 'words') d.words.sit(null); if (id === 'chess') d.chess.anim.guest = null; if (id === 'sketch') figs.artist.model = null; if (id === 'photo') figs.shooter.walk.guest = null; if (id === 'cube'){ figs.pacer.walk.expect = false; if (figs.pacer.walk.meet === v.f) figs.pacer.walk.meet = null; const c = d.cube2(); c.g.visible = false; c.g.removeFromParent(); } if (id === 'game'){ const p = d.pad2(); p.visible = false; p.removeFromParent(); } if (id === 'fridge') d.fridge(false);
+    const id = v.act.id; v.gen.return?.(); if (id === 'words') d.words.sit(null); if (id === 'chess') d.chess.anim.guest = null; if (id === 'sketch') figs.artist.model = null; if (id === 'kitchen') d.kitchen.serve(false); if (v.item) d.pins.drop(v.item); if (v.cam || d.rcam.by === v) dropCam(v); if (id === 'cube'){ figs.pacer.walk.expect = false; if (figs.pacer.walk.meet === v.f) figs.pacer.walk.meet = null; const c = d.cube2(); c.g.visible = false; c.g.removeFromParent(); } if (id === 'game'){ const p = d.pad2(); p.visible = false; p.removeFromParent(); } if (id === 'fridge') d.fridge(false);
     finish(v); }
 
   const guestOf = host => { for (const v of on.values()) if (v.host === host) return v; return null; };
   const can = id => { const f = figs[id], a = d.active(); return !on.has(id) && !guestOf(id) && a?.fig !== f && d.free(id); };
-  let next = 7, lastAct = '';
+  let next = 7, pinNext = 0, lastAct = '';
   function choose(force){
     const L = [];
     for (const a of ACTS){ if (force && force[1] && a.id !== force[1]) continue; if (a.host && (on.has(a.host) || guestOf(a.host) || !d.free(a.host, true))) continue; if (!a.host && [...on.values()].some(v => v.act === a)) continue; if (a.ok && !a.ok()) continue;
@@ -227,9 +257,10 @@ export function createVisits(d){
     on, plan, start:(id, act) => { const c = choose([id, act]); return c && start(c[1], c[0]); }, solid, NX, NZ,
     where:id => on.get(id)?.act.where, busy:id => on.has(id) || !!guestOf(id),
     // a game starts: whoever it's with comes home at once, and so does anyone visiting them; the rest wind up in their own time
-    begin(host){ for (const v of [...on.values()]) if (v.id === host || v.host === host) snap(v); else v.leave = true; },
+    begin(host){ for (const v of [...on.values()]) if (v.id === host || v.host === host || (v.act.key && v.act.key === host)) snap(v); else v.leave = true; },
     update(dt, t){
       if (api.auto && t > next && !modes.current){ next = t + 8 + rand()*10; if (on.size < (LITE ? 2 : 3)){ const c = choose(); if (c){ lastAct = c[0].id; start(c[1], c[0]); } } }
+      if (api.auto && d.pins.q.length && t > pinNext && !modes.current){ pinNext = t + 5; const c = choose([null, 'pin']); if (c) start(c[1], c[0]); }
       for (const v of [...on.values()]){
         const f = v.f, P = f.root.position, sel = d.active()?.fig === f; v.dt = dt; v.paused = sel; v.stride ||= 4*.785*Math.sin(.5)*f.scale;
         if (v.gen.next().done){ finish(v); continue; }
@@ -238,7 +269,8 @@ export function createVisits(d){
         if (v.carry){ const c = v.carry.g; c.position.copy(P).addScaledVector(fwd(v.yaw), .42); c.position.y = v.lift; c.rotation.y = v.yaw; c.updateMatrixWorld(true); c.visible = !f.occ;
           for (const [s, S] of [[1,'L'],[-1,'R']]){ c.localToWorld(t1.set(s*.13, .79, -.2)); f.t.reach(S, t1, v.grip, dirOf(q, s, -.5, -.5), dirOf(q, -s*.25, -.25, 1), dirOf(q, -s*.4, -1, 0)); } }
         if (v.id === 'gardener'){ const p = f.can.parent; p.position.y = v.canY + (.066 - v.canY)*v.stow; f.can.rotation.x = .05; f.drops.forEach(o => o.visible = false); f.can.updateWorldMatrix(true, false); f.can.localToWorld(t1.set(0, .1, -.02)); const k = clamp(1 - v.stow*1.4, 0, 1); if (k > .01) f.t.reach('R', t1, k, dirOf(q, -1, -.3, -.6), dirOf(q, .5, -.15, .85), dirOf(q, 0, -1, 0)); }
-        if (v.id === 'shooter') d.camHold(f, v.stow);
+        if (v.id === 'shooter' && v.stow < 1) d.kitchen.cook(f, dt, 1 - v.stow);
+        if (v.cam){ const c = v.cam; d.camHold(f, v.hang, v.camAt?.()); if (v.camK < 1){ const b = f.t.bones.chest; b.updateWorldMatrix(true, false); b.worldToLocal(t1.copy(c.rest.p)); c.g.position.lerp(t1, 1 - v.camK); b.getWorldQuaternion(q1).invert().multiply(t3.setFromAxisAngle(Y, c.rest.y)); c.g.quaternion.copy(c.baseQ).slerp(q1, 1 - v.camK); } else c.g.quaternion.copy(c.baseQ); }
         v.reach?.();
         const at = v.look?.(); lookAt(f, sel || !at ? camera.position : at, sel || !!at, dt); } },
   };
