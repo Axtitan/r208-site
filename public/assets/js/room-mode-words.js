@@ -107,7 +107,7 @@ export function createWords(ctx, { desk }){
   function draw(){
     const g = lt.ctx; g.clearRect(0, 0, N*PX, N*PX); let n = 0;
     const tile = (i, l, style) => { tiles.setMatrixAt(n++, m4.makeTranslation(posOf(i, p3))); tileFace(g, (i % N)*PX, (i/N | 0)*PX, l, style); };
-    for (let i = 0; i < N*N; i++) if (G.cells[i]) tile(i, G.cells[i].l, M.on ? (G.last.includes(i) ? 'last' : G.cells[i].by ? 'mine' : 'his') : '');
+    for (let i = 0; i < N*N; i++) if (G.cells[i]) tile(i, G.cells[i].l, M.on || idle.guest ? (G.last.includes(i) ? 'last' : G.cells[i].by ? 'mine' : 'his') : '');
     for (const p of M.pend) tile(p.i, p.l, 'new');
     if (M.on && M.cur >= 0 && G.turn === 1 && !M.over){ const x = (M.cur % N)*PX + PX/2, y = (M.cur/N | 0)*PX + PX/2; g.save(); g.translate(x, y); g.strokeStyle = '#f4f2ee'; g.lineWidth = 4; g.beginPath(); g.roundRect(-28, -28, 56, 56, 10); g.stroke();
       if (M.dir) g.rotate(Math.PI/2); g.fillStyle = '#f4f2ee'; g.beginPath(); g.moveTo(-9, -10); g.lineTo(13, 0); g.lineTo(-9, 10); g.fill(); g.restore(); }
@@ -120,7 +120,7 @@ export function createWords(ctx, { desk }){
     const next = () => {
       if (id !== M.id){ A.piece = null; inHand.visible = false; return; }
       const p = q[k]; if (!p){ A.piece = null; inHand.visible = false; G.racks[who] = without(G.racks[who], play.placed.map(x => x.l)); fill(who); G.score[who] += play.score; G.dull = 0; G.last = all; draw(); done(); return; }
-      ht.ctx.clearRect(0, 0, PX, PX); tileFace(ht.ctx, 0, 0, p.l, M.on ? 'his' : ''); ht.tex.needsUpdate = true;
+      ht.ctx.clearRect(0, 0, PX, PX); tileFace(ht.ctx, 0, 0, p.l, M.on || idle.guest ? (who ? 'mine' : 'his') : ''); ht.tex.needsUpdate = true;
       Object.assign(A, { piece:inHand, who, rp:0, landed:false, out:k + 1, speed, onLand(){ G.cells[p.i] = { l:p.l, by:who }; inHand.visible = false; draw(); }, next }); k++;
       rackPos(who, Math.max(0, G.racks[who].length - k), A.from); posOf(p.i, A.to); inHand.position.copy(A.from); inHand.visible = true; draw(); };
     next(); }
@@ -251,11 +251,18 @@ export function createWords(ctx, { desk }){
     resize:() => frame(.3) };
 
   /* ---------- while nobody is playing you ---------- */
-  const idle = { wait:2, guest:null, played:0 };
+  const idle = { wait:2, guest:null, played:0, fresh:false, over:false, log:[], wins:[0, 0] };
+  // two at the board: what they say about the word that just went down
+  function remark(who, word, score){ const g = idle.guest, me = who ? g : 'terdoo', them = who ? 'terdoo' : g, one = a => a[rand()*a.length | 0];
+    if (score >= 18){ say(me, one([`${word}. ${score}, please.`, 'Write that one down.', 'Look at that.']), 2.4); if (rand() < .6) setTimeout(() => { if (idle.guest === g && !M.on) say(them, one(['Lucky tiles.', 'Okay, that’s nice.', 'Spell it again. Slowly.']), 2.2); }, 1700); }
+    else if (rand() < .25) say(me, one([`“${word}.”`, 'Your go.', `${score}. I’ll take it.`]), 2); }
+  function ended(){ const [t, y] = G.score, g = idle.guest; idle.over = true; if (t !== y) idle.wins[y > t ? 1 : 0]++;
+    say(y > t ? g : 'terdoo', t === y ? 'A draw. Unbelievable.' : 'And that’s game.', 2.8); setTimeout(() => { if (idle.guest === g && !M.on) say(y > t ? 'terdoo' : g, ['Deal again.', 'My tiles were terrible.', 'One more.'][rand()*3 | 0], 2.4); }, 2200); }
   deal(); draw();
   return { board, anim:A, mode, idle, get playing(){ return M.on; }, invite:() => modes.start(mode),
     // who's across the desk (an id), or nobody
-    sit(id){ idle.guest = id; },
+    sit(id){ idle.guest = id; idle.over = false; idle.fresh = !!id; if (id){ idle.log = []; idle.wins = [0, 0]; } else if (!A.piece) draw(); },
+    watch(){ if (!fails) load().catch(() => {}); return { score:G.score, racks:G.racks, turn:A.piece ? A.who : G.turn, bag:G.bag.length, goal:GOAL, log:idle.log, wins:idle.wins, over:idle.over, moving:!!A.piece }; },
     update(dt, paused){
       if (A.piece){ if (paused && !M.on) return;
         A.rp = Math.min(1, A.rp + dt*(A.speed || 1)/1.7); const u = Math.min(1, Math.max(0, (A.rp - .3)/.34)), e = u*u*(3 - 2*u);
@@ -263,9 +270,15 @@ export function createWords(ctx, { desk }){
         if (!A.landed && A.rp >= .66){ A.landed = true; A.onLand(); }
         if (A.rp >= 1){ const n = A.next; A.piece = null; n && n(); } return; }
       if (M.on || modes.current === mode || paused) return;
+      if (idle.fresh){ idle.fresh = false; deal(); draw(); idle.wait = 2.5; return; }
       if ((idle.wait -= dt) > 0) return; idle.wait = 2.2 + rand()*3;
-      if (G.bag.length < 8 || G.dull >= 4 || G.cells.filter(Boolean).length > 40){ deal(); draw(); idle.wait = 2.5; return; }
-      const who = idle.guest ? G.turn : 0, p = plays(G.cells, G.racks[who], small).filter(x => x.placed.length > 1 || rand() < .3); G.turn = 1 - who;
-      if (!p.length){ swapRack(who); draw(); return; }
-      lay(who, p[rand()*Math.max(1, p.length*.3) | 0], 1, () => { idle.played++; }); } };
+      if (idle.over || (!idle.guest && (G.bag.length < 8 || G.dull >= 4 || G.cells.filter(Boolean).length > 40))){ idle.over = false; idle.log = []; deal(); draw(); idle.wait = 2.5; return; }
+      // (with someone across the desk it's a real game: first to the goal, or whoever's ahead when the tiles or the space run out)
+      if (idle.guest && (over() || !G.racks[0].length || !G.racks[1].length)){ ended(); idle.wait = 7; return; }
+      const who = idle.guest ? G.turn : 0, g = idle.guest, ok = x => x.placed.length > 1 || rand() < .3; let p = plays(G.cells, G.racks[who], small); if (!g) p = p.filter(ok); G.turn = 1 - who;
+      // stuck on the everyday words: look in the big list (it loads when you start watching)
+      if (g && dict && !p.length) p = plays(G.cells, G.racks[who], dict).filter(x => x.word.length < 6);
+      if (!p.length){ const did = swapRack(who); if (g) idle.log.push({ who, words:[did ? 'swap' : 'pass'], score:0 }); draw(); return; }
+      const m = p[rand()*Math.max(1, p.length*(g ? .18 : .3)) | 0], j = judge(G.cells, m.placed, null);
+      lay(who, m, g ? 1.25 : 1, () => { idle.played++; if (g && g === idle.guest){ idle.log.push({ who, words:j.words, score:m.score }); remark(who, m.word, m.score); } }); } };
 }

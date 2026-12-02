@@ -10,6 +10,7 @@ import { createPlant } from './room-mode-plant.js';
 import { createRun } from './room-mode-run.js';
 import { createBeat } from './room-mode-beat.js';
 import { createWords } from './room-mode-words.js';
+import { createSpectate, createCubeRace } from './room-spectate.js';
 import { createVisits } from './room-visits.js';
 import { createKitchen } from './room-kitchen.js';
 import { createPhoto, createSketch } from './room-extras.js';
@@ -803,7 +804,7 @@ const ball = new THREE.Group(); ball.position.set(1.15, .105, 2.95); room.add(ba
 { const b = sph(.105, mat(0xf4f1ea), 24, 18); ball.add(b); const ic = new THREE.IcosahedronGeometry(.099, 0).attributes.position, seen = new Set(); for (let i=0;i<ic.count;i++){ const v = V(ic.getX(i), ic.getY(i), ic.getZ(i)), k = v.toArray().map(x=>x.toFixed(2)).join(); if (seen.has(k)) continue; seen.add(k); const d = cyl(.032,.032,.016,mat(0x1d1d1f),5); d.position.copy(v); d.quaternion.setFromUnitVectors(V(0,1,0), v.clone().normalize()); d.userData.noInk = true; ball.add(d); } ball.rotation.set(.5,.3,.2); }
 
 /* the kitchenette in the front corner (room-kitchen.js) */
-const kitchen = createKitchen({ THREE, room, WALL, ZF, rand, mat, glow, box, cyl, sph, at, bar, canvasTex, bake, woodM, woodVM, metalM, LITE, now:()=>clockT, say:(...a)=>say(...a), quiet:()=>!modes.current });
+const kitchen = createKitchen({ THREE, room, WALL, ZF, rand, mat, glow, box, cyl, sph, at, bar, canvasTex, bake, woodM, woodVM, metalM, LITE, now:()=>clockT, say:(...a)=>say(...a), quiet:()=>!inGame() });
 
 // the room's camera: it lives on the movie desk, and anyone can pick it up, you included
 const rcam = (()=>{
@@ -912,6 +913,7 @@ function cubeTurn(cb, dt){
   if (!cb.move){
     if ((cb.wait -= dt) > 0) return;
     if (!cb.queue.length){
+      if (cb.hold) return;                                  // (racing: the race says what's next)
       if (cb.history.length){ cb.queue = cb.history.reverse().map(m=>({ ...m, dir:-m.dir, undo:true })); cb.history = []; }
       else { for (let i=0;i<9;i++) cb.queue.push({ axis:'xyz'[Math.floor(rand()*3)], layer:rand()<.5?-1:1, dir:rand()<.5?-1:1 }); }
     }
@@ -920,7 +922,7 @@ function cubeTurn(cb, dt){
     for (const c of cb.cubies) if (Math.round(c.position[m.axis]/cb.step) === m.layer) cb.pivot.attach(c);
     return;
   }
-  const m = cb.move; m.t = Math.min(1, m.t + dt/.26);
+  const m = cb.move; m.t = Math.min(1, m.t + dt/(.26*(cb.pace || 1)));
   const e = m.t < .5 ? 2*m.t*m.t : 1 - Math.pow(-2*m.t+2,2)/2;
   cb.pivot.rotation.set(0,0,0); cb.pivot.rotation[m.axis] = m.dir*Math.PI/2*e;
   if (m.t < 1) return;
@@ -933,7 +935,7 @@ function cubeTurn(cb, dt){
   }
   cb.pivot.rotation.set(0,0,0);
   if (!m.undo) cb.history.push(m);
-  cb.move = null; cb.wait = .14 + rand()*.35;
+  cb.move = null; cb.wait = (.14 + rand()*.35)*(cb.pace || 1);
   if (m.undo && !cb.queue.length){ cb.solved = clockT; cb.wait = 2.6; }
 }
 {
@@ -1269,7 +1271,7 @@ function openPerson(p){
     li.appendChild(a); ul.appendChild(li);
   }
   const pl = PLAY[p.id]; $('cPlay').hidden = !pl; if (pl) $('cPlay').textContent = pl[0];
-  showCard();
+  showCard(); watchBtn();
   document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-current', c.id === 'chip-'+p.id ? 'true' : 'false'));
   const target = new THREE.Vector3(); p.fig.head.getWorldPosition(target); target.y += .12;
   // on tall screens the card covers the lower half, so pull back and frame the person higher
@@ -1301,7 +1303,7 @@ function openCard(it){
   $('cTitle').textContent = it.title; $('cRole').textContent = '';
   $('cWhere').hidden = true; $('cBody').textContent = it.body; $('cMore').hidden = true; $('cLinks').hidden = true;
   const l = $('cLink'); if (it.link){ l.hidden = false; l.href = it.link.href; l.textContent = it.link.text; } else l.hidden = true;
-  $('cPlay').hidden = true;
+  $('cPlay').hidden = $('cWatch').hidden = true;
   showCard();
 }
 function showCard(){ const c = $('card'); c.hidden = true; void c.offsetWidth; c.hidden = false; }
@@ -1392,7 +1394,8 @@ const modes = {
   current: null,
   start(m){
     if (this.current === m) return; if (this.current) this.stop(true);
-    visits.begin(MODE_HOST[m.id]); quietCard(); this.current = m; document.body.classList.add('playing'); tip.hidden = true; setHover(null); banter.q.length = 0;
+    if (!m.soft){ visits.begin(MODE_HOST[m.id]); banter.q.length = 0; }        // (soft: you're only watching, so the room carries on)
+    quietCard(); this.current = m; document.body.classList.add('playing'); tip.hidden = true; setHover(null);
     if (m.lockCamera) controls.enabled = false; strictLimits(false); m.enter();
   },
   stop(keepView){
@@ -1401,6 +1404,7 @@ const modes = {
     if (!keepView) goHome();
   },
 };
+function inGame(){ return modes.current && !modes.current.soft; }
 $('pExit').addEventListener('click', ()=>modes.stop());
 function quietCard(){ $('card').hidden = true; active = null; document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-current','false')); }
 function rayFrom(e){ pointer.set(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1); raycaster.setFromCamera(pointer, camera); return raycaster; }
@@ -1416,21 +1420,22 @@ function makeSpeech(){
     g.fillStyle = '#0b0b0a'; g.textAlign = 'center'; g.textBaseline = 'middle'; L.forEach((l,i)=>g.fillText(l, w/2, y + 48 + i*52));
     c.tex.needsUpdate = true; } };
 }
-function say(id, text, secs = 3){ const f = figs[id]; if (!f.speech){ f.speech = makeSpeech(); room.add(f.speech.sprite); } f.speech.set(text); f.speechUntil = clockT + secs; }
+let spectate = null;
+function say(id, text, secs = 3){ spectate?.heard(id, text); const f = figs[id]; if (!f.speech){ f.speech = makeSpeech(); room.add(f.speech.sprite); } f.speech.set(text); f.speechUntil = clockT + secs; }
 const ctx = { THREE, room, scene, camera, controls, renderer, mat, canvasTex, mergeGeometries, RoundedBoxGeometry, LITE, figs, rand, ui, say, el, toast, modes,
   fly:(p, t, d, done)=>flyTo(p, t, d, done), now:()=>clockT, CHESS, bounds:ROOMBOX, ray:rayFrom, walls:wallsTick };
 const chessCtl = createChess(ctx);
-register({ kind:'item', label:'Chess board · play Ebun', action:()=>chessCtl.invite() }, [chessCtl.board]);
+register({ kind:'item', get label(){ return spectate?.label('chess', 'chess') || 'Chess board · play Ebun'; }, action:()=>spectate.tryWatch('chess', 'chess') || chessCtl.invite() }, [chessCtl.board]);
 // the card's play button, for the people who have a game
 const cubeCtl = createCube(ctx);
-register({ kind:'item', label:'Rubik’s cube · try it', action:()=>cubeCtl.start() }, [figs.pacer.cube.g]);
+register({ kind:'item', get label(){ return spectate?.label('pacer', 'cube') || 'Rubik’s cube · try it'; }, action:()=>spectate.tryWatch('pacer', 'cube') || cubeCtl.start() }, [figs.pacer.cube.g]);
 const plantCtl = createPlant(ctx, { plantG, GARD });
 register({ kind:'item', label:'Joshua’s plant · water it', action:()=>plantCtl.start() }, [plantG]);
 const runCtl = createRun(ctx, { game, celebrate, GAMER, laptop:gLaptop });
 const beatCtl = createBeat(ctx, { BEAT });
 register({ kind:'item', label:'Wright’s laptop · make a beat', action:()=>beatCtl.start() }, [figs.producer.lap]);
 const wordsCtl = createWords(ctx, { desk:V(DESKS[1].x, .6, DESKS[1].z + .03) });
-register({ kind:'item', label:'Word tiles · play Terdoo', action:()=>wordsCtl.invite() }, [wordsCtl.board]);
+register({ kind:'item', get label(){ return spectate?.label('terdoo', 'words') || 'Word tiles · play Terdoo'; }, action:()=>spectate.tryWatch('terdoo', 'words') || wordsCtl.invite() }, [wordsCtl.board]);
 const PLAY = { terdoo:['Play words with Terdoo', ()=>wordsCtl.invite()], chess:['Play chess with Ebun', ()=>chessCtl.invite()], pacer:['Race Michael’s cube', ()=>cubeCtl.start('race')], gardener:['Water Joshua’s plant', ()=>plantCtl.start()],
   gamer:['Play Joseph’s game', ()=>runCtl.start()], producer:['Make a beat with Wright', ()=>beatCtl.start()],
   shooter:['Ask what’s cooking', ()=>{ if (innerWidth/innerHeight < .8 && !figs.shooter.visit){ closeCard(); goZone('kitchen'); } kitchen.ask(); }], artist:['Ask Will for a sketch', ()=>sketchCtl.start()],
@@ -1492,8 +1497,11 @@ function banterTick(t){
 }
 // a look that gives way to a conversation: unless someone has you clicked, or a game is on, you look at who you're talking with
 function lookAt(f, target, on, dt){ const b = f.banter;
-  if (b && clockT < b.until && active?.fig !== f && !modes.current){ b.to.head.getWorldPosition(lookV); f.t.look(lookV, true, dt); } else f.t.look(target, on, dt); }
+  if (b && clockT < b.until && active?.fig !== f && !inGame()){ b.to.head.getWorldPosition(lookV); f.t.look(lookV, true, dt); } else f.t.look(target, on, dt); }
 $('cPlay').addEventListener('click', ()=>{ const p = active && PLAY[active.id]; if (p) p[1](); });
+$('cWatch').addEventListener('click', ()=>{ const w = active?.kind === 'person' && spectate.forPerson(active.id); if (w) w.go(); });
+// (the card's watch button comes and goes with what they're doing)
+function watchBtn(){ if ($('card').hidden) return; const w = active?.kind === 'person' && spectate.forPerson(active.id), b = $('cWatch'); b.hidden = !w; if (w && b.textContent !== w.text) b.textContent = w.text; }
 
 /* ---------- animation ---------- */
 let clockT = 0, celebrateAt = -99, lolAt = -99, nextLol = 5;
@@ -1697,7 +1705,7 @@ function animate(){
     wordsCtl.update(dt, on); f.t.mixer.update(dt); f.t.tick(dt); boardArm(f, A, A.who === 0, dt, .8);
     lookAt(f, camera.position, on || A.lookUntil > t, dt);
   }
-  visits.update(dt, t);
+  visits.update(dt, t); spectate.update(dt); watchBtn();
   // the person you clicked turns to look at you and says their line
   for (const p of people){
     const f = p.fig;
@@ -1883,12 +1891,13 @@ if (TOON){
 // someone standing between you and the person you opened, or right in front of the lens, steps out of the picture
 const occA = new THREE.Vector3(), occB = new THREE.Vector3();
 function blocks(f){
-  if (modes.current || active?.fig === f) return false;
-  f.head.getWorldPosition(fv1);
+  const two = spectate.people();
+  if (inGame() || active?.fig === f || two?.includes(f)) return false;
+  f.head.getWorldPosition(fv1); const marks = two || (active?.kind === 'person' ? [active.fig] : []);
   for (const dy of [0, .4, .8]){ fv2.copy(fv1); fv2.y -= dy;
     if (fv2.distanceTo(camera.position) < .45) return true;
-    if (active?.kind === 'person' && active.fig !== f){
-      active.fig.head.getWorldPosition(occB); occA.copy(camera.position);
+    for (const m of marks){
+      m.head.getWorldPosition(occB); occA.copy(camera.position);
       const ab = occB.sub(occA), t = THREE.MathUtils.clamp(fv3.copy(fv2).sub(occA).dot(ab)/ab.lengthSq(), 0, 1);
       if (t > .04 && t < .9 && fv3.copy(occA).addScaledVector(ab, t).distanceTo(fv2) < .26) return true; } }
   return false;
@@ -1902,7 +1911,7 @@ function groundTick(){
     f.t.talk?.(!!f.speech?.sprite.visible);
     // hide anyone in the way; they come back once they've been clear for a moment
     if (blocks(f)){ if (!f.occ) setOcc(f, true); f.occUntil = clockT + .35; }
-    else if (f.occ && (modes.current || clockT > f.occUntil)) setOcc(f, false);
+    else if (f.occ && (inGame() || clockT > f.occUntil)) setOcc(f, false);
     // the shadow sits between the feet (and back under the seat when they're sitting)
     const B = f.t.bones; B.footL.getWorldPosition(fv1); B.footR.getWorldPosition(fv2); B.hips.getWorldPosition(fv3);
     const low = Math.min(fv1.y, fv2.y), k = THREE.MathUtils.clamp(1 - (low - .12)/.3, 0, 1);
@@ -1920,11 +1929,12 @@ let cubeG = null, padG = null;
 for (const k of ['N','W']){ const g = ghosts[k] = new THREE.Group(), gm = new THREE.MeshBasicMaterial({ colorWrite:false, depthWrite:false }); g.visible = false; room.add(g); room.updateMatrixWorld(true);
   WALL[k].traverse(o => { if (o.isMesh && o.castShadow && !o.userData.outline){ const m = new THREE.Mesh(o.geometry, gm); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.castShadow = true; m.raycast = () => {}; g.add(m); } }); }
 
-const visits = createVisits({ THREE, room, figs, W, D, ZF, rand, LITE, reduce, camera, modes, turnTo, dirOf, lookAt, chairs, BUNK, GARD, CHESS, cubeTurn, boardArm, camHold, kitchen, rcam, pins, photo:photoCtl, pizza, day:()=>isDay, name:id=>P(id).name, toast,
+const race = createCubeRace({ rand, say });
+const visits = createVisits({ THREE, inGame, race, room, figs, W, D, ZF, rand, LITE, reduce, camera, modes, turnTo, dirOf, lookAt, chairs, BUNK, GARD, CHESS, cubeTurn, boardArm, camHold, kitchen, rcam, pins, photo:photoCtl, pizza, day:()=>isDay, name:id=>P(id).name, toast,
   bunkA:bunkA.position, bunkB:bunkB.position, gamerChair:chair, words:wordsCtl, chess:chessCtl, cube:cubeCtl, sketch:sketchCtl, active:()=>active, now:()=>clockT,
   cube2:()=>cubeG || (cubeG = makeCube()), pad2:()=>padG || (padG = makePad()), screen:k => (k === 'game' ? gLaptop : mLaptop).getWorldPosition(new THREE.Vector3()).add(V(0, .1, 0)),
   laugh:()=>{ nextLol = Math.min(nextLol, clockT + .2); }, fridge:o=>{ fridgeOpen = o; },
-  chat(lines){ if (modes.current || banter.q.length) return; const ids = [...new Set(lines.map(l => l[0]))], acts = ids.map(i => figs[i].visit?.act).filter(Boolean);
+  chat(lines){ if (inGame() || banter.q.length) return; const ids = [...new Set(lines.map(l => l[0]))], acts = ids.map(i => figs[i].visit?.act).filter(Boolean);
     if (new Set(acts).size > 1) return; banter.next = Math.max(banter.next, clockT + 9); talk(lines, ids.length > 1 ? [[ids[0], ids[1]], [ids[1], ids[0]]] : []); },
   // who can get up and go (or, as a host, be joined) right now
   free(id, host){ const f = figs[id];
@@ -1932,6 +1942,9 @@ const visits = createVisits({ THREE, room, figs, W, D, ZF, rand, LITE, reduce, c
       case 'chess': return host || !chessCtl.anim.piece; case 'terdoo': return host || !wordsCtl.anim.piece; case 'scroller': return host || clockT - lolAt > 2; case 'gamer': return !runCtl.busy && clockT - celebrateAt > 2;
       case 'producer': return !beatCtl.busy; case 'gardener': return !plantCtl.busy; case 'artist': return !sketchCtl.busy; case 'founder': return !f.waved; default: return true; } },
   ignore:[figs.gardener.can.parent, ...Object.values(WALL)], keepOff:[[1.2, 3.1, .25], [chessCtl.board.position.x, chessCtl.board.position.z, .22], [pizza.position.x, pizza.position.z, .2], [bowl.position.x, bowl.position.z, .14], [-1.68, .35, .24]] });
+
+spectate = createSpectate({ ...ctx, visits, race, chess:chessCtl, words:wordsCtl, cube:cubeCtl, name:id=>P(id).name, walls:new Set([...Object.values(WALL), ...Object.values(ghosts)]),
+  screen:k => (k === 'game' ? gLaptop : mLaptop).getWorldPosition(new THREE.Vector3()).add(V(0, .1, 0)) });
 
 drawGame(0); drawMovie(0); drawPhone(0); drawBeat(0);
 requestAnimationFrame(animate);

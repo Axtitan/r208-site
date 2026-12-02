@@ -84,7 +84,9 @@ export function createVisits(d){
     if (s.chair && s.push && !s.own){ const b = behind(s.chair.g.position, s.yaw); yield* walk(v, b, s.yaw); yield* grab(v, s.chair); yield* shove(v, s.push); yield* drop(v); } }
   function hands(v, k, K = k){ v.f.t.hand('L', k); v.f.t.hand('R', K); }
   // stay a while; go early if told to. Lines are said a little after settling in, and again later on
-  function* stay(v, secs, tick, lines){ let s = 0, i = 0, at = 1.6; while (s < secs && !v.leave){ s += v.dt; if (lines && i < lines.length && s > at){ d.chat(lines[i](v.id)); i++; at = s + 11 + rand()*6; } tick?.(s); yield; } }
+  // (while you're watching them nobody gets up, and they keep talking; "fixed" is for a wait that has to end)
+  function* stay(v, secs, tick, lines, fixed){ let s = 0, i = 0, at = 1.6, end = secs; v.live = true;
+    while (s < end && !v.leave){ s += v.dt; if (v.watched && !fixed) end = Math.max(end, s + 9); if (lines && s > at){ if (i < lines.length){ d.chat(lines[i](v.id)); i++; at = s + 11 + rand()*6; } else if (v.watched){ i = Math.min(1, lines.length - 1); at = s + 8; } } tick?.(s); yield; } v.live = false; }
 
   /* ---------- how each person leaves what they were doing, and goes back to it ---------- */
   const HOME = {
@@ -165,17 +167,17 @@ export function createVisits(d){
         d.words.sit(null); yield* wait(v, 3, () => !(d.words.anim.piece && d.words.anim.who === 1)); v.reach = null; yield* rise(v); home(c); c.held = null; v.chair = null; } },
     { id:'chess', host:'chess', w:{ scroller:10, founder:2, pacer:1.4, terdoo:1, gamer:.8, artist:.7, producer:.6, shooter:.6, gardener:.6 }, where:'On the floor opposite Ebun, playing white.',
       *run(v){ const f = fwd(d.CHESS.yaw); yield* sit(v, { p:V(d.CHESS.x + f.x*1.08, 0, d.CHESS.z + f.z*1.08), yaw:d.CHESS.yaw + Math.PI, clip:'Chess', depth:.14, secs:1.1 });
-        d.chess.anim.guest = v.id; v.reach = () => d.boardArm(v.f, d.chess.anim, d.chess.anim.white, v.dt, 1);
+        d.chess.seat(v.id); v.reach = () => d.boardArm(v.f, d.chess.anim, d.chess.anim.white, v.dt, 1);
         yield* stay(v, 46 + rand()*20, null, [ L(g => g === 'scroller' ? [['scroller','I found an exploit in your opening.'], ['chess','Patch notes say otherwise.']] : [[g,'Move over, I’m white.'], ['chess','Your funeral.']], g => [['chess','Finally, an opponent.'], [g,'Be nice.']]),
           L(g => [[g,'Was that a blunder?'], ['chess','It was bait.']], g => [['chess','Think. Then think again.'], [g,'I’m thinking!']]), L(g => [[g,'How do you always see that?'], ['chess','I lose to myself all day.']]) ]);
-        d.chess.anim.guest = null; yield* wait(v, 3, () => !d.chess.anim.piece); v.reach = null; yield* rise(v); } },
+        d.chess.seat(null); yield* wait(v, 3, () => !d.chess.anim.piece); v.reach = null; yield* rise(v); } },
     { id:'cube', host:'pacer', w:{ founder:2, gamer:1.2, chess:1.2, terdoo:1.2, artist:1.2, producer:1.2, scroller:1.2, shooter:1.2, gardener:1.2 }, where:'Out on the floor, solving a cube with Michael.', ok:() => !d.cube.busy,
       *run(v){ const G = V(-.41, 0, .07), M = V(-.95, 0, .28), m = figs.pacer, cb = d.cube2(); yield* walk(v, G, Math.atan2(M.x - G.x, M.z - G.z)); v.look = () => head(m);
         const near = () => m.walk.state === 'walk' && m.root.position.distanceTo(M) < .26; m.walk.expect = true; yield* wait(v, 26, () => v.leave || near()); m.walk.expect = false; if (v.leave || m.visit || !near()) return; m.walk.meet = v.f; yield* wait(v, 1);
-        v.f.t.bones.chest.add(cb.g); cb.g.scale.setScalar(.8); cb.g.position.set(0, -.105, .27); cb.g.rotation.set(.35, .2, 0); cb.g.visible = true; hands(v, 'grip'); pose(v, 'CubeIdle', .6); v.look = null; let said = false;
-        yield* stay(v, 26 + rand()*8, () => { if (d.active()?.fig !== v.f) d.cubeTurn(cb, v.dt); if (!said && d.now() - cb.solved < .3){ said = true; d.chat([[v.id, pick(['Done! Time?', 'Solved. Easy.', 'Wait… I did it!'])], ['pacer', pick(['Not bad. Not fast.', 'Again. I’ll count.', 'I finished two.'])]]); } },
+        v.f.t.bones.chest.add(cb.g); cb.g.scale.setScalar(.8); cb.g.position.set(0, -.105, .27); cb.g.rotation.set(.35, .2, 0); cb.g.visible = true; hands(v, 'grip'); pose(v, 'CubeIdle', .6); v.look = null; d.race.start(['pacer', v.id], [m.cube, cb]);
+        yield* stay(v, 34 + rand()*10, () => { const a = d.active()?.fig; if (a !== v.f) d.cubeTurn(cb, v.dt); if (a !== v.f && a !== m) d.race.tick(v.dt); },
           [ L(g => [['pacer','Grab the other one. Race you.'], [g,'Give me a head start.']], g => [[g,'Teach me that last bit.'], ['pacer','Right, up, right-back, up-back. Feel it.']], g => [['pacer','White cross first.'], [g,'I know, I know.']]) ]);
-        m.walk.meet = null; pose(v, 'loco', .5); yield* wait(v, .4); cb.g.visible = false; cb.g.removeFromParent(); hands(v, 'relax'); } },
+        d.race.stop(); m.walk.meet = null; pose(v, 'loco', .5); yield* wait(v, .4); cb.g.visible = false; cb.g.removeFromParent(); hands(v, 'relax'); } },
     { id:'game', host:'gamer', w:{ founder:2, producer:2, pacer:1.4, artist:1.2, shooter:1.2, chess:.8, terdoo:.8, scroller:.8, gardener:.6 }, where:'On a chair next to Joseph, second pad in hand.', ok:() => !!spare(),
       *run(v){ const p = V(-1.04, 0, -1.56), yaw = Math.atan2(-.5 - p.x, -2.2 - p.z), pad = d.pad2(); v.look = null;
         yield* sitWithChair(v, spare(), p, yaw, 'SitPad', 40 + rand()*16, null, [ L(g => [[g,'Give me the second pad.'], ['gamer','Don’t touch the sticks with pizza hands.']], g => g === 'producer' ? [['producer','Loser mixes the next track.'], ['gamer','You’ll be mixing all night.']] : [[g,'What do I press?'], ['gamer','Everything. Press everything.']]),
@@ -192,7 +194,7 @@ export function createVisits(d){
         yield* stay(v, 28 + rand()*10, s => { if (s > n){ n = s + 10; d.laugh(); } }, [ L(g => [['scroller','Look at this one. LOOK.'], [g,'Who posts this?']], g => [[g,'What’s the damage today?'], ['scroller','Nine point eight. Critical.']]), L(g => [[g,'Go to sleep.'], ['scroller','After this one.']]) ]); yield* rise(v); } },
     { id:'kitchen', host:'shooter', w:{ founder:3, gamer:2.4, scroller:2, gardener:2, producer:1.8, pacer:1.6, artist:1.6, chess:1.6, terdoo:1.6 }, where:'At the kitchen counter, waiting on a plate.',
       *run(v){ const k = d.kitchen; yield* walk(v, k.GUEST, 0); v.look = () => head(figs.shooter); let s = 0, K = 0;
-        yield* stay(v, 11, null, [ g => { const a = k.answer(); return [[g, pick(['What’s cooking?', 'What is that?', 'Is it ready?', 'That smells… like something.'])], ['shooter', a], [g, k.wild ? pick(['…is it looking at me?', 'Is that legal?', 'I’ll have a small one.', 'I’m telling the porter.']) : pick(['Plate. Now.', 'I smelled it from the bunks.', 'Extra for me.'])]]; } ]);
+        yield* stay(v, 11, null, [ g => { const a = k.answer(); return [[g, pick(['What’s cooking?', 'What is that?', 'Is it ready?', 'That smells… like something.'])], ['shooter', a], [g, k.wild ? pick(['…is it looking at me?', 'Is that legal?', 'I’ll have a small one.', 'I’m telling the porter.']) : pick(['Plate. Now.', 'I smelled it from the bunks.', 'Extra for me.'])]]; } ], true);
         if (v.leave){ v.look = null; return; } k.serve(true); hands(v, 'relax', 'pinch'); v.reach = () => k.eat(v.f, s, v.dt, K); v.look = () => k.stove[2].getWorldPosition(t2).clone();
         yield* stay(v, 15 + rand()*5, x => { s = x; K = Math.min(1, x/.5); }, [ L(g => [[g,'Okay. That’s unreal.'], ['shooter','I know.']], g => [['shooter','Honest review?'], [g,'Seven. Nine. Nine.']], g => [[g,'Needs salt.'], ['shooter','Needs you to leave my kitchen.']]) ]);
         yield* over(v, .5, x => K = 1 - x); v.reach = v.look = null; k.serve(false); hands(v, 'relax'); } },
@@ -200,7 +202,7 @@ export function createVisits(d){
       *run(v){ const c = d.rcam, list = SHOTS.filter(s => s.who !== v.id).sort(() => rand() - .5), real = rand()*2 | 0; let n = 0; yield* walk(v, c.spot, Math.PI/2); yield* takeCam(v);
         for (const s of list){ if (n >= 2 || v.leave) break; const f = s.who && figs[s.who]; if (f && (f.visit || on.has(s.who))) continue; const at = f ? () => head(f) : s.at; let a = at();
           yield* walk(v, s.p, Math.atan2(a.x - s.p.x, a.z - s.p.z)); v.look = at; v.camAt = at; yield* over(v, .6, k => v.hang = 1 - k); let shot = 0; const mine = n === real;
-          yield* stay(v, 9, x => { if (x > 2.4 + shot*2.6 && shot < 3){ shot++; c.shotAt = d.now(); if (mine && shot === 1 && !d.modes.current){ a = at(); const l = c.cam.getWorldPosition(new Vec()).add(V(0, .12, 0)); l.addScaledVector(a.clone().sub(l).normalize(), .16); d.pins.add(d.photo.shootFrom(l, a.setY(a.y - .12), 'by ' + d.name(v.id))); } } }, [s.line]);
+          yield* stay(v, 9, x => { if (x > 2.4 + shot*2.6 && shot < 3){ shot++; c.shotAt = d.now(); if (mine && shot === 1 && !d.inGame()){ a = at(); const l = c.cam.getWorldPosition(new Vec()).add(V(0, .12, 0)); l.addScaledVector(a.clone().sub(l).normalize(), .16); d.pins.add(d.photo.shootFrom(l, a.setY(a.y - .12), 'by ' + d.name(v.id))); } } }, [s.line]);
           v.look = v.camAt = null; yield* over(v, .5, k => v.hang = k); n++; }
         if (d.pins.q.length && !v.leave && !doing('plant')) yield* pinUp(v);
         yield* walk(v, c.spot, Math.PI/2); yield* putCam(v); } },
@@ -241,7 +243,7 @@ export function createVisits(d){
     f.visit = null; on.delete(v.id); }
   // drop everything and be home this instant (a game with them is starting)
   function snap(v){
-    const id = v.act.id; v.gen.return?.(); if (id === 'words') d.words.sit(null); if (id === 'chess') d.chess.anim.guest = null; if (id === 'sketch') figs.artist.model = null; if (id === 'kitchen') d.kitchen.serve(false); if (v.item) d.pins.drop(v.item); if (v.cam || d.rcam.by === v) dropCam(v); if (id === 'cube'){ figs.pacer.walk.expect = false; if (figs.pacer.walk.meet === v.f) figs.pacer.walk.meet = null; const c = d.cube2(); c.g.visible = false; c.g.removeFromParent(); } if (id === 'game'){ const p = d.pad2(); p.visible = false; p.removeFromParent(); } if (id === 'fridge') d.fridge(false);
+    const id = v.act.id; v.gen.return?.(); if (id === 'words') d.words.sit(null); if (id === 'chess') d.chess.seat(null); if (id === 'sketch') figs.artist.model = null; if (id === 'kitchen') d.kitchen.serve(false); if (v.item) d.pins.drop(v.item); if (v.cam || d.rcam.by === v) dropCam(v); if (id === 'cube'){ d.race.stop(); figs.pacer.walk.expect = false; if (figs.pacer.walk.meet === v.f) figs.pacer.walk.meet = null; const c = d.cube2(); c.g.visible = false; c.g.removeFromParent(); } if (id === 'game'){ const p = d.pad2(); p.visible = false; p.removeFromParent(); } if (id === 'fridge') d.fridge(false);
     finish(v); }
 
   const guestOf = host => { for (const v of on.values()) if (v.host === host) return v; return null; };
@@ -259,8 +261,8 @@ export function createVisits(d){
     // a game starts: whoever it's with comes home at once, and so does anyone visiting them; the rest wind up in their own time
     begin(host){ for (const v of [...on.values()]) if (v.id === host || v.host === host || (v.act.key && v.act.key === host)) snap(v); else v.leave = true; },
     update(dt, t){
-      if (api.auto && t > next && !modes.current){ next = t + 8 + rand()*10; if (on.size < (LITE ? 2 : 3)){ const c = choose(); if (c){ lastAct = c[0].id; start(c[1], c[0]); } } }
-      if (api.auto && d.pins.q.length && t > pinNext && !modes.current){ pinNext = t + 5; const c = choose([null, 'pin']); if (c) start(c[1], c[0]); }
+      if (api.auto && t > next && !d.inGame()){ next = t + 8 + rand()*10; if (on.size < (LITE ? 2 : 3)){ const c = choose(); if (c){ lastAct = c[0].id; start(c[1], c[0]); } } }
+      if (api.auto && d.pins.q.length && t > pinNext && !d.inGame()){ pinNext = t + 5; const c = choose([null, 'pin']); if (c) start(c[1], c[0]); }
       for (const v of [...on.values()]){
         const f = v.f, P = f.root.position, sel = d.active()?.fig === f; v.dt = dt; v.paused = sel; v.stride ||= 4*.785*Math.sin(.5)*f.scale;
         if (v.gen.next().done){ finish(v); continue; }

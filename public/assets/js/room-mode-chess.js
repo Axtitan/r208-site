@@ -171,7 +171,7 @@ export function createChess(ctx){
   const talk = (text, secs = 2.6) => { say('chess', text, secs); A.lookUntil = ctx.now() + Math.min(secs, 2.2); };
   // what happens after any move lands: commentary, the result, whose turn it is
   function after(m, mover, san){
-    if (!match.on) return;
+    if (!match.on){ if (A.guest) remark(m, mover); return; }
     renderMoves();
     const ebun = mover !== match.userColor, took = isCapture(m) ? lastCap : 0;
     if (game.result) return finish();
@@ -186,6 +186,21 @@ export function createChess(ctx){
       else if (took === ROOK) talk('That rook was doing work.');
       else if (took && rand() < .3) talk(['Hmm.', 'Okay, I saw that.', 'Fair.'][rand()*3|0]);
     }
+  }
+  // two people at the board, and nobody playing them: what they say to each other about it
+  function remark(m, mover){
+    const g = A.guest, me = mover === WHITE ? g : 'chess', them = mover === WHITE ? 'chess' : g, took = isCapture(m) ? lastCap : 0, one = a => a[rand()*a.length | 0];
+    const back = (t, secs = 2.4) => setTimeout(() => { if (A.guest === g && !match.on) say(them, t, secs); }, 1700);
+    if (game.result){ won(); return; }
+    if (game.check){ say(me, one(['Check.', 'Check. Mind your king.', 'Check, check.']), 2.2); if (rand() < .6) back(one(['I see it.', 'Relax.', 'Annoying.', 'Okay, okay.'])); }
+    else if (took === QUEEN){ say(me, one(['Thank you for the queen.', 'That’s the queen.', 'Were you using that?']), 2.4); back(one(['…I’m fine.', 'I meant to do that.', 'Nobody saw that.'])); }
+    else if (took && rand() < .4) say(me, one(['Mine.', `Free ${NAME[took]}.`, 'Thank you.', 'I’ll have that.']), 2);
+    else if (rand() < .1) say(them, one(['Hmm.', 'Interesting.', 'Why there?', 'Okay. Okay.']), 2);
+  }
+  function won(){
+    const g = A.guest, r = game.result; if (r === '1/2-1/2'){ idle.tally[0] += .5; idle.tally[1] += .5; say('chess', 'Draw. Fair.', 2.6); return; }
+    const w = r === '1-0'; idle.tally[w ? 0 : 1]++; say(w ? g : 'chess', game.reason === 'checkmate' ? 'Checkmate.' : 'GG.', 3);
+    setTimeout(() => { if (A.guest === g && !match.on) say(w ? 'chess' : g, ['Again. Set it up.', 'GG. Run it back.', 'I had you, you know.'][rand()*3 | 0], 2.6); }, 2200);
   }
   // thinking out loud: while the worker searches, Ebun mutters about a couple of moves that catch the eye
   // (captures and checks first), in words rather than notation, then says which one it is as the hand goes out
@@ -389,21 +404,32 @@ export function createChess(ctx){
   };
 
   /* ---------- while nobody is playing, Ebun plays both sides ---------- */
-  const idle = { wait:2.5 };
+  const idle = { wait:2.5, fresh:false, score:0, tally:[0, 0], slip:[30, 30] };
+  // how careless each of them is this game (Ebun usually less), so games have a winner
+  const slips = () => { idle.slip = [30 + rand()*110, 18 + rand()*52]; };
   let clipT = 0;
   setup(false);
   return {
     board, anim:A, mode, get clipT(){ return clipT; }, get playing(){ return match.on; },
     invite: () => ctx.modes.start(mode),
+    // someone sits down across the board (or gets up): they take white, and it's a new game
+    seat(id){ A.guest = id; idle.fresh = !!id; if (id) idle.tally = [0, 0]; },
+    // for anyone watching: what's been taken by white and by black, whose move it is, how it's going
+    watch(){ const left = [0, 0].map(() => [0, 8, 2, 2, 2, 1, 1]); for (let s = 0; s < 128; s++){ if (s & 0x88) continue; const p = game.pos.b[s]; if (p) left[p & WHITE ? 0 : 1][p & 7]--; }
+      const taken = i => [5, 4, 3, 2, 1].flatMap(t => Array(Math.max(0, left[i][t])).fill(t));
+      return { sans:game.sans, white:game.pos.side === WHITE, check:game.check, result:game.result, reason:game.reason, moving:!!A.piece, taken:[taken(1), taken(0)], tally:idle.tally, score:game.result === '1-0' ? 2e3 : game.result === '0-1' ? -2e3 : game.result ? 0 : idle.score }; },
     update(dt, paused){
       if (!paused || match.on || ctx.modes.current === mode) clipT += dt;
       if (paused && !match.on && A.piece) return;                         // the card is open: the hand waits mid-move
       stepAnims(dt);
       if (match.on || ctx.modes.current === mode || paused || A.piece || anims.length) return;
+      if (idle.fresh){ idle.fresh = false; idle.score = 0; slips(); if (game.moves.length){ game = new Game(); setup(true); } idle.wait = 3; return; }
       if ((idle.wait -= dt) > 0) return;
-      if (game.result || game.moves.length > 110){ game = new Game(); setup(true); idle.wait = 3; return; }
-      const m = bookMove(game, rand) || search(game.pos, { depth:2, ms:40, noise:30, rng:rand }).move;
-      reach(m, () => { idle.wait = 1.6 + rand()*2.4; });
+      if (game.result || (!A.guest && game.moves.length > 110)){ game = new Game(); setup(true); idle.wait = 3; idle.score = 0; slips(); return; }
+      if (game.moves.length > 160){ game.agreeDraw(); won(); idle.wait = 6; return; }
+      let m = bookMove(game, rand); if (!m){ const r = search(game.pos, { depth:2, ms:40, noise:A.guest ? idle.slip[game.pos.side === WHITE ? 0 : 1] : 30, rng:rand }); m = r.move;
+        if (A.guest && r.score < -950 && game.moves.length > 24){ game.resign(game.pos.side); won(); idle.wait = 6; return; } idle.score = game.pos.side === WHITE ? r.score : -r.score; }
+      reach(m, () => { idle.wait = game.result ? 6 : A.guest ? 1 + rand()*2 : 1.6 + rand()*2.4; });
     },
   };
 }
