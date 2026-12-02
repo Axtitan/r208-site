@@ -95,7 +95,7 @@ export function createVisits(d){
     gamer:{ clip:'Game', depth:.3, swivel:-.5 }, scroller:{ clip:'Scroll', lie:true, depth:.3 },
   };
   // putting things down and picking them up again: the laptop on the bed, the sketchbook on the beanbag, the pad on the desk
-  const REST = { gamer:['pad', [-.76, .652, -2.08], [0, .4, 0]], producer:['lap', [-2.34, d.BUNK.lowerTop + .004, -1.72], [0, Math.PI/2, 0]], artist:['book', [1.95, .443, 1.46], [0, .9, 0]] };
+  const REST = { gamer:['pad', [-.76, .652, -2.08], [0, .4, 0]], producer:['lap', [-2.34, d.BUNK.lowerTop + .004, -1.72], [0, Math.PI/2, 0]], artist:['book', [1.95, .312, 1.5], [0, .5, 0]] };
   function* putDown(v){
     const r = REST[v.id], f = v.f; hands(v, 'relax');
     for (const k of ['gg','lol','solvedTag']) if (f[k]) f[k].visible = false;

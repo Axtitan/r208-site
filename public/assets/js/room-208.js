@@ -788,7 +788,12 @@ for (let i=0;i<7;i++){ const a = rand()*Math.PI*1.45, r=.04+rand()*.11; pizza.ad
 const crate = studyDesk(); crate.position.set(2.27, 0, .45); crate.rotation.y = Math.PI/2; room.add(crate); bake(crate);
 const movie = canvasTex(256,160);
 const mLaptop = makeLaptop(movie.tex); mLaptop.position.set(2.25,.6,.7); mLaptop.rotation.y = -.75; room.add(mLaptop);
-const beanbag = sph(.45, mat(0x4a5d73,{roughness:1}), 24, 16); beanbag.scale.set(1,.5,.95); beanbag.position.set(1.95,.21,1.5); room.add(beanbag);
+const beanbag = sph(1, mat(0x4a5d73,{roughness:1}), 48, 28); beanbag.position.set(1.95,.21,1.5); beanbag.rotation.y = .5; room.add(beanbag);
+{ // squashed under him: a low seat cut short behind the knees, and a puffed-up back to lean on
+  const P = beanbag.geometry.attributes.position, sm = (a,b,x)=>{ x = Math.min(1, Math.max(0, (x - a)/(b - a))); return x*x*(3 - 2*x); };
+  for (let i=0;i<P.count;i++){ const x = P.getX(i), y = P.getY(i), z = P.getZ(i), lz = z*(z < 0 ? .45 : .13), top = .3 + .27*sm(.15, .33, -lz) + .035*sm(.1, .4, Math.abs(x)*.45);
+    P.setXYZ(i, x*.45, (y > 0 ? .14 + (top - .14)*y**.7 : .14 - .14*(-y)**.5) - .21, lz); }
+  beanbag.geometry.computeVertexNormals(); beanbag.geometry.computeBoundingSphere(); }
 const movieLight = new THREE.PointLight(0x8f9cff, .9, 2.4, 2);   // steady: a colour that cycled lit the walls in waves movieLight.position.set(2.0,.85,.95); room.add(movieLight);
 const bowl = at(cyl(.11,.07,.07,mat(0xd6ff4b)), 1.45,.035,1.25); room.add(bowl);
 for (let i=0;i<14;i++) room.add(at(sph(.022,mat(0xf6efd8)), 1.45+(rand()-.5)*.14,.075+rand()*.03,1.25+(rand()-.5)*.14));

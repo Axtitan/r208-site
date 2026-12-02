@@ -169,7 +169,7 @@ export const CREW = {
     top:{ kind:'hoodie', cloth:'#e6dcc8', strings:'#8d4b2b' },
     legs:{ kind:'jogger', color:'#3a3638' }, shoes:{ kind:'sneaker', upper:'#f4f1ea', sole:'#e8e4dc', lace:'#cfcac2' } },
   // the rest of the Room, in the colours of the older figures they replace
-// Joseph, from the character sheet: a plaid shirt with the sleeves rolled, headphones round the neck, slim charcoal jeans, white sneakers
+  // Joseph, from the character sheet: a plaid shirt with the sleeves rolled, headphones round the neck, slim charcoal jeans, white sneakers
   joseph:{ name:'Joseph', height:1.778, skin:'#763e2c', iris:'#1d130d', lip:'#a8584c', lipLine:'#3c1a14', mouth:'flat', brow:.003, arch:.003, eyeH:.0105, headW:.0905, mole:[-.04,-.052],
     hair:{ kind:'afro', color:'#17110f', c:[0,1.63,-.04], r:[.115,.118,.114], bump:.02, n:240, cr:.14, hi:'#2c221e' },
     beard:{ kind:'chin', color:'#2e1a13', thick:.0012 },
@@ -181,8 +181,11 @@ export const CREW = {
     top:{ kind:'sweater', vest:true, v:1.29, vw:.05, knit:['#ffffff','#e2ded8',.1], bands:{ top:1.31, h:.042, cols:['#f2ece9','#7a7a7d','#33314b'], above:'#33314b' },
       band:['#33314b','#26253a',.24], trim:['#33314b','#26253a',.2], shirt:'#bacaf4', collar:'#c8d6f6', tie:{ base:'#1a1819' } },
     legs:{ color:'#2c2e48' }, shoes:{ kind:'oxford', upper:'#1d1b1c', sole:'#121011', lace:'#2b2829' } },
-  will:{ name:'Will', height:1.753, skin:'#8a5636', iris:'#2b1a10', lip:'#8e4a3a', mouth:'smile', brow:.0032,
-    hair:{ kind:'afro', color:'#0d0b0a', c:[0,1.6,-.035], r:[.11,.098,.106], bump:.012, n:200, cr:.14 },
+  // Will, from the character sheet for the likeness only: low hair, steel glasses with a double bridge, a thin moustache and a goatee. The hoodie stays
+  will:{ name:'Will', height:1.753, skin:'#9a4f30', iris:'#2b1a10', lip:'#b4604f', lipLine:'#5a2a1f', mouth:'grin', lips:true, brow:.0036, arch:.005, headW:.0965, jaw:.06, mole:[.044,-.089],
+    hair:{ kind:'afro', color:'#171312', c:[0,1.609,-.035], r:[.1125,.103,.108], bump:.009, n:270, cr:.12, hi:'#2e2522' },
+    beard:{ kind:'cup', color:'#231712', thick:.0016, tache:'#4b2a1c' },
+    glasses:{ shape:'rect', frame:'#4a4d52', a:.0355, b:.0262, c:.0135, w:.0019, lens:'clear', bar:true },
     top:{ kind:'hoodie', cloth:'#6a2c3a', strings:'#efe9dc' },
     legs:{ kind:'jogger', color:'#2c2f36' }, shoes:{ kind:'sneaker', upper:'#f2f0ea', sole:'#e7e2d9', lace:'#d4cec4' } },
   // Dewan, from the character sheet: an open printed shirt over a white tee, crystal on a cord, white earbuds, beads and a dark watch, black trousers and sneakers
@@ -228,7 +231,7 @@ HEMS.hoodie = HEMS.bomber; HEMS.crew = HEMS.sweater; HEMS.tee = HEMS.polo;
 SLEEVES.hoodie = SLEEVES.bomber; SLEEVES.crew = SLEEVES.sweater; SLEEVES.tee = [[-.06,.022],[-.02,.05],[.05,.062],[.12,.063],[.19,.062],[.205,.06]];
 const SHOE = [[-.075,.034,.062],[-.058,.047,.08],[-.015,.053,.086],[.035,.056,.08],[.085,.059,.066],[.125,.06,.056],[.157,.057,.05],[.177,.05,.043],[.19,.038,.034],[.198,.021,.023],[.201,.006,.009]];
 const HL = [[0,.113],[.5,.111],[.8,.106],[1.0,.1],[1.12,.098],[1.22,.095],[1.28,.085],[1.33,.008],[1.5,.0],[1.6,-.015],[1.72,-.005],[1.85,-.012],[2.1,-.03],[2.5,-.065],[3.15,-.088]];   // hairline height by angle round the head
-const BEARD = { full:[[0,.66],[.38,.66],[.5,.55],[.7,.52],[.95,.44],[1.2,.26],[1.45,.06]], jaw:[[0,.73],[.38,.73],[.5,.7],[.75,.8],[.95,.78],[1.2,.6],[1.45,.16]], goatee:[[0,.7],[.36,.7],[.42,.78]], chin:[[0,.85],[.5,.86],[.8,.9],[.95,.97]] };   // where the beard starts, by angle round the face
+const BEARD = { full:[[0,.66],[.38,.66],[.5,.55],[.7,.52],[.95,.44],[1.2,.26],[1.45,.06]], jaw:[[0,.73],[.38,.73],[.5,.7],[.75,.8],[.95,.78],[1.2,.6],[1.45,.16]], goatee:[[0,.7],[.36,.7],[.42,.78]], chin:[[0,.85],[.5,.86],[.8,.9],[.95,.97]], cup:[[0,.77],[.22,.78],[.4,.83],[.6,.875],[.8,.92],[.95,.97]] };   // where the beard starts, by angle round the face
 
 export const buildMember = id => buildCharacter(CREW[id]);
 export const buildTerence = () => buildCharacter(CREW.terence);
@@ -564,7 +567,7 @@ export function buildCharacter(sp){
     const tb = BEARD[bd.kind], th = Math.abs(Math.atan2(n.x, n.z)), end = tb[tb.length-1][0];
     let m = sst(-.015, .015, -n.y - interp(th, tb.map(r=>r[0]), tb.map(r=>r[1])))*(1 - sst(end - .05, end + .02, th));
     if (bd.kind === 'goatee') m *= 1 - sst(.9, .96, -n.y);   // stays on the front of the chin
-    if (bd.kind !== 'goatee' && bd.kind !== 'chin' && n.z > .3){ const ax = Math.abs(p.x), top = MY + (bd.kind === 'full' ? .017 : .011) - .006*(ax/.034)**2;   // moustache
+    if (bd.kind !== 'goatee' && bd.kind !== 'chin' && bd.kind !== 'cup' && n.z > .3){ const ax = Math.abs(p.x), top = MY + (bd.kind === 'full' ? .017 : .011) - .006*(ax/.034)**2;   // moustache
       m = Math.max(m, (1 - sst(.03, .037, ax))*sst(MY + .003, MY + .006, p.y)*(1 - sst(top - .002, top + .002, p.y))); }
     return m; };
   const EX = .049, lids = [];
@@ -621,6 +624,8 @@ export function buildCharacter(sp){
       B.add(M.ink, curve([-1,-.66,-.33,0,.33,.66,1].map(u=>{ const x = .04*u, y = MY + .008*u*u; return v(x, y, headZ(x,y) + .0015); }), .0019, 20));
       B.add(M.lipLine, curve([-1,0,1].map(u=>{ const x = .014*u, y = MY - .012 + .0025*u*u; return v(x, y, headZ(x,y) + .0012); }), .0012, 8));
     }
+    if (sp.beard?.tache){                             // a thin moustache over full lips, turned down at the ends and parted in the middle
+      const tm = toon(sp.beard.tache, 0); for (const [s] of SIDES) B.add(tm, new Geo().grid([0,.12,.25,.4,.55,.7,.85,1].map(u=>{ const x = s*(.003 + .038*u), y = MY + .0165 + .0012*Math.sin(Math.PI*u) - .0115*u*u, h = .0024*Math.min(1, u/.2 + .35)*(1 - .75*u**3); return [-1,0,1].map(e=>v(x, y + e*h, headZ(x, y + e*h) + .0011)); }), {}, ()=>HC).build(false)); }
     if (GL){                                          // glasses: round or rectangular frames, lenses tinted from the top
       const GX = GL.gx || .049, GZ = headZ(.045, EY) + .015, half = GL.shape === 'round' ? GL.r : GL.a, aw = Math.max(.0017, GL.w*.75);
       for (const [s] of SIDES){ const q = qa(Y, s*.15), cg = v(s*GX, EY, GZ);
@@ -630,6 +635,7 @@ export function buildCharacter(sp){
         B.add(M.frame, curve([v(s*(GX + half - .002), EY + .006, GZ - .006), v(s*(HR[0] + .004), EY + .007, .07), v(s*(HR[0] + .006), EY - .02, -.016)], aw, 12)); }
       const ix = GX - half;
       B.add(M.frame, curve([v(-ix - .001, EY + .004, GZ), v(0, EY + .008, GZ + .004), v(ix + .001, EY + .004, GZ)], Math.max(.0019, GL.w*.8), 8));
+      if (GL.bar) B.add(M.frame, curve([v(-ix - .012, EY + GL.b - .0012, GZ - .002), v(0, EY + GL.b + .0002, GZ + .003), v(ix + .012, EY + GL.b - .0012, GZ - .002)], .0016, 10));
     }
     if (H.kind === 'afro'){                           // a round afro that sits wider than the face and swells out behind, with a scalloped edge of curl clumps
       const Hc = v(...H.c), Hr = v(...H.r), clumps = [], NC = H.n, ga = Math.PI*(3 - Math.sqrt(5));
