@@ -84,12 +84,25 @@ class Geo {
 // pieces that share a material are merged into one mesh
 class Batch {
   constructor(){ this.m = new Map(); }
+  // plain colours that are drawn the same way go in one mesh, painted: a face is a handful of draws instead of a dozen
+  plain(){ const by = new Map(); for (const [m, l] of this.m){ if (m.map || m.vertexColors || m.transparent || m.alphaTest || Object.hasOwn(m, 'onBeforeCompile') || !m.color) continue; const k = m.type + m.side + '|' + m.userData.ol; (by.get(k) || by.set(k, []).get(k)).push([m, l]); }
+    for (const set of by.values()){ if (set.length < 2) continue; const all = set[0][0].clone(); all.color.set('#ffffff'); all.vertexColors = true; all.userData = { ...set[0][0].userData, noShadow:set.every(([m]) => m.userData.noShadow) }; const out = [];
+      for (const [m, l] of set){ for (const g of l){ const n = g.attributes.position.count, c = new Float32Array(n*3); for (let i=0;i<n;i++) c.set([m.color.r, m.color.g, m.color.b], i*3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); out.push(g); } this.m.delete(m); }
+      this.m.set(all, out); } }
   add(mat, geo, M){ if (M) geo.applyMatrix4(M);
     for (const k of Object.keys(geo.attributes)) if (!['position','normal','uv','color'].includes(k)) geo.deleteAttribute(k);
     if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count*2), 2));
     (this.m.get(mat) || this.m.set(mat, []).get(mat)).push(geo); return this; }
-  into(parent, each){ for (const [mat, list] of this.m){ const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = !mat.userData.noShadow; mesh.receiveShadow = true; parent.add(mesh); if (each) each(mesh); } }
+  into(parent, each){ if (parent.userData.pool) return parent.userData.pool(this, !!each); this.plain(); for (const [mat, list] of this.m){ const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = !mat.userData.noShadow; mesh.receiveShadow = true; parent.add(mesh); if (each) each(mesh); } }
 }
+// a big sphere (the head, the hair) with every other row and column: plenty for its ink line and its shadow, at a quarter of the triangles
+const big = g => g.type === 'SphereGeometry' && g.parameters.widthSegments >= 60;
+function thin([g]){ const ix = [], w = g.parameters.widthSegments, h = g.parameters.heightSegments, at = (y, x) => y*(w + 1) + x;
+  for (let y=0;y<h;y+=2) for (let x=0;x<w;x+=2){ const a = at(y, x+2), b = at(y, x), c = at(y+2, x), d = at(y+2, x+2); if (y) ix.push(a, b, d); if (y < h - 2) ix.push(b, c, d); } return ix; }
+// the ink round a fused figure: each part keeps its own line weight
+const shellInk = new THREE.MeshBasicMaterial({ color:0x1b1514, side:THREE.BackSide, toneMapped:false });
+shellInk.onBeforeCompile = sh => { sh.vertexShader = 'attribute float olw;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize(normal)*.0019*olw*max(.4, -(modelViewMatrix*vec4(position, 1.)).z);'); };
+shellInk.customProgramCacheKey = () => 'crew-shell';
 const sph = (seg=14, rg=10) => new THREE.SphereGeometry(1, seg, rg);
 const canvas = (w,h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const curve = (pts, r, seg=16) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 6);
@@ -308,13 +321,27 @@ export function buildCharacter(sp){
   for (const n of names){ const [h,p] = BONES[n]; if (p){ bones[p].add(bones[n]); bones[n].position.copy(h).sub(BONES[p][0]); } else { body.add(bones[n]); bones[n].position.copy(h); } }
   root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(names.map(n=>bones[n]));
-  const skinMesh = (g, mat) => { const m = new THREE.SkinnedMesh(g, mat); m.castShadow = !mat.userData.noShadow; m.receiveShadow = true; m.frustumCulled = false; body.add(m); m.bind(skeleton); return inked(m); };
+  // Everything that rides on the skeleton is collected here and fused at the end (fuse): all the plain colours in one mesh, one more for each patterned cloth,
+  // and a single ink shell round the lot, which also casts the shadow. A whole person is a dozen draws
+  const pool = [], skinMesh = (g, mat) => { pool.push({ g, mat, ink:true }); };
+  const fuse = () => {
+    const by = new Map(), inks = [], easy = m => m.color && !m.map && !m.transparent && !m.alphaTest && !Object.hasOwn(m, 'onBeforeCompile');
+    const pick = (g, keys, index) => { const o = new THREE.BufferGeometry(); for (const k of keys) o.setAttribute(k, g.attributes[k]); if (index) o.setIndex(index); else if (g.index) o.setIndex(g.index); else o.setIndex([...Array(g.attributes.position.count).keys()]); return o; };
+    for (const { g, mat, ink } of pool){ const n = g.attributes.position.count, plain = easy(mat), key = plain ? mat.type + mat.side : mat.uuid, own = mat.vertexColors && g.attributes.color, keys = ['position','normal','skinIndex','skinWeight'];
+      if (ink && mat.userData.ol){ const o = pick(g, keys, big(g) ? thin([g]) : null); o.setAttribute('olw', new THREE.BufferAttribute(new Float32Array(n).fill(mat.userData.ol), 1)); inks.push(o); }
+      if (plain){ const c = new Float32Array(n*3), a = own && own.array; for (let i=0;i<n;i++) c.set([mat.color.r*(a ? a[i*3] : 1), mat.color.g*(a ? a[i*3+1] : 1), mat.color.b*(a ? a[i*3+2] : 1)], i*3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+      (by.get(key) || by.set(key, { mat, plain, list:[] }).get(key)).list.push(pick(g, plain || own ? [...keys, 'color', ...(plain ? [] : ['uv'])] : [...keys, 'uv'])); }
+    const add = (g, m) => { const o = new THREE.SkinnedMesh(g, m); o.frustumCulled = false; body.add(o); o.bind(skeleton); return o; };
+    for (const { mat, plain, list } of by.values()){ let m = mat; if (plain){ m = mat.clone(); m.color.set('#ffffff'); m.vertexColors = true; } add(mergeGeometries(list), m).receiveShadow = true; }
+    const o = add(mergeGeometries(inks), shellInk); o.castShadow = o.userData.outline = o.userData.castInk = true; };
   const skinned = (geo, mat) => skinMesh(geo.build(), mat);
   const skinBatch = (B, wf) => { for (const [mat, list] of B.m){ const g = mergeGeometries(list), P = g.attributes.position, si = [], sw = [];   // details that ride on skinned cloth get its weights
       for (let i=0;i<P.count;i++){ const e = Object.entries(wf(v(P.getX(i), P.getY(i), P.getZ(i)))).filter(a=>a[1] > 0).sort((a,b)=>b[1]-a[1]).slice(0,4), t = e.reduce((s,a)=>s+a[1], 0);
         for (let k=0;k<4;k++){ si.push(e[k] ? BI[e[k][0]] : 0); sw.push(e[k] ? e[k][1]/t : 0); } }
       g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); skinMesh(g, mat); } };
-  const rigid = n => { const g = new THREE.Group(); g.position.copy(BONES[n][0]).negate(); bones[n].add(g); return g; };   // children use rest-pose world coordinates
+  const rigid = n => { const g = new THREE.Group(); g.position.copy(BONES[n][0]).negate(); bones[n].add(g);
+    g.userData.pool = (B, ink) => { for (const [mat, list] of B.m) for (const q of list){ const k = q.attributes.position.count, si = new Uint16Array(k*4), sw = new Float32Array(k*4); for (let i=0;i<k;i++){ si[i*4] = BI[n]; sw[i*4] = 1; } q.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); q.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); pool.push({ g:q, mat, ink }); } };
+    return g; };   // children use rest-pose world coordinates
 
   // ---------- top: body and sleeves, with hem bands and cuffs where the garment has them ----------
   const TS = resample(T.fit ? TOPS[K].map(([y,a,b])=>{ const f = lerp(T.fit, 1, sst(1.26,1.36,y)); return [y, a*f, b*f]; }) : TOPS[K]), ty = TS.map(r=>r[0]), trx = TS.map(r=>r[1]), trz = TS.map(r=>r[2]);
@@ -570,6 +597,10 @@ export function buildCharacter(sp){
     if (bd.kind !== 'goatee' && bd.kind !== 'chin' && bd.kind !== 'cup' && n.z > .3){ const ax = Math.abs(p.x), top = MY + (bd.kind === 'full' ? .017 : .011) - .006*(ax/.034)**2;   // moustache
       m = Math.max(m, (1 - sst(.03, .037, ax))*sst(MY + .003, MY + .006, p.y)*(1 - sst(top - .002, top + .002, p.y))); }
     return m; };
+  // the lids are lit as part of the face they lie on, whichever way they're turned, so a blink is the colour of the skin round it
+  const lidN = { value:new THREE.Vector3(0,0,1) }, lidM = M.skin.clone();
+  lidM.onBeforeCompile = sh => { sh.uniforms.uFace = lidN; sh.vertexShader = 'uniform vec3 uFace;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalize((viewMatrix*vec4(uFace, 0.)).xyz);'); };
+  lidM.customProgramCacheKey = () => 'crew-lid';
   const EX = .049, lids = [];
   {
     const G = rigid('head'), B = new Batch();
@@ -588,7 +619,7 @@ export function buildCharacter(sp){
       B.add(M.shine, sph(8,6), at(v(.0034,.0036,.0098), .0022));
       // upper eyelid: a shell that turns down over the eye to blink, with an ink line on its edge
       const piv = new THREE.Group(); piv.applyMatrix4(E); G.add(piv);
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 8, 0, Math.PI*2, 0, Math.PI/2), M.skin); lid.scale.set(.0256,.014,.0099); piv.add(lid);
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 8, 0, Math.PI*2, 0, Math.PI/2), lidM); lid.scale.set(.0256,.014,.0099); lid.receiveShadow = true; lid.onBeforeRender = () => lidN.value.setFromMatrixColumn(piv.matrixWorld, 2).normalize(); piv.add(lid);
       const lash = new THREE.Mesh(new THREE.TorusGeometry(1, .085, 4, 24, Math.PI), M.ink); lash.rotation.x = Math.PI/2; lid.add(lash); lids.push(lid);
       const arch = sp.arch ?? .008;
       B.add(M.ink, curve([0,.25,.5,.75,1].map(u=>{ const x = s*(.03 + .046*u), y = EY + .037 + arch*Math.sin(Math.PI*(.15 + .75*u)) - .004*u; return v(x, y, headZ(x,y) + .002); }), sp.brow || .0034, 14));   // brow
@@ -646,7 +677,7 @@ export function buildCharacter(sp){
         let best = -1; for (const c of clumps){ const k = c.dot(n); if (k > best) best = k; }
         const bump = H.bump*Math.sqrt(Math.max(0, 1 - (Math.acos(Math.min(1, best))/H.cr)**2));
         return [HC.clone().addScaledVector(u, lerp(dh*.93, Math.max(disc > 0 ? (-Bq + Math.sqrt(disc))/(2*A) - .012 : 0, dh + .006) + bump, g)), bump/H.bump]; };
-      const cg = new THREE.SphereGeometry(1, 112, 80), C = cg.attributes.position, hc = new Float32Array(C.count*3), c0 = new THREE.Color(H.color), c1 = new THREE.Color(H.hi || H.color), cc = new THREE.Color();
+      const cg = new THREE.SphereGeometry(1, 96, 68), C = cg.attributes.position, hc = new Float32Array(C.count*3), c0 = new THREE.Color(H.color), c1 = new THREE.Color(H.hi || H.color), cc = new THREE.Color();
       for (let i=0;i<C.count;i++){ const [p, k] = hairAt(v(C.getX(i), C.getY(i), C.getZ(i)).normalize()); C.setXYZ(i, p.x, p.y, p.z); cc.copy(c0).lerp(c1, k**1.5); hc.set([cc.r, cc.g, cc.b], 3*i); }
       if (H.hi) cg.setAttribute('color', new THREE.BufferAttribute(hc, 3));
       cg.computeVertexNormals(); B.add(M.hair, cg);
@@ -757,6 +788,8 @@ export function buildCharacter(sp){
     B.into(G, inked);
   }
 
+  fuse();
+
   // ---------- animation clips ----------
   const BK = v(0,0,-1);                               // rotation axes: X pitches, BK rolls toward a side, Y turns
   const toward = (a, b) => new THREE.Quaternion().setFromUnitVectors(a, b.clone().normalize());
@@ -775,11 +808,24 @@ export function buildCharacter(sp){
     for (const [s,S] of SIDES){ const [up,fq,hq] = PK[S]; P['upper_arm'+S] = [up,[BK, s*.012*Math.sin(w)]]; P['forearm'+S] = [fq]; P['hand'+S] = [hq];
       P['thigh'+S] = [[BK, -.01*Math.sin(w)]]; P['foot'+S] = [[Y, s*.25]]; }   // toes turned out
     return [P, [.008*Math.sin(w), .003*Math.sin(3*w), 0]]; };
-  const walk = (u, A=.5) => { const w = 2*Math.PI*u, P = { hips:[[Y, .07*Math.sin(w)]], spine:[[Y, -.07*Math.sin(w)],[X, .04]], chest:[[Y, -.05*Math.sin(w)]], head:[[Y, .05*Math.sin(w)]] };
-    for (const [s,S] of SIDES){ const p = s > 0 ? w : w + Math.PI, c = Math.max(0, Math.cos(p));
-      P['thigh'+S] = [[X, -A*Math.sin(p)]]; P['shin'+S] = [[X, 1.9*A*c]]; P['foot'+S] = [[X, -.25*c]];
-      P['upper_arm'+S] = [[BK, s*.05],[X, .45*Math.sin(p)]]; P['forearm'+S] = [[X, -.3 - .25*Math.max(0, -Math.sin(p))]]; }
-    return [P, [0, .012*Math.cos(2*w) - .012, 0]]; };
+  // walking. Each foot carries the weight for a bit over half the cycle: it lands on the heel, stays put on the floor while the body passes over it, rolls off the toe
+  // and swings through. L is the ground covered in one cycle, so a walk that moves L per cycle doesn't skate; with L = 0 it's the small steps of turning on the spot
+  const DUTY = .62, ANK = .085, STRIDE = { Walk:.94, CubeWalk:.84 };
+  const footAt = (p, L) => { p -= Math.floor(p); const k = L ? 1 : .45;
+    const roll = q => { const la = q < .1 ? -.3*k*(1 - q/.1)**1.5 : 0, of = q > .36 ? .64*k*((q - .36)/(DUTY - .36))**1.7 : 0, a = la || of, pz = a < 0 ? -.06 : .15, z = L*(DUTY/2 - q) - .015;   // about the heel, then about the toes
+      return [z + pz + ANK*Math.sin(a) - pz*Math.cos(a), ANK*Math.cos(a) + pz*Math.sin(a), a]; };
+    if (p <= DUTY) return roll(p);
+    const e = 1e-3, T = 1 - DUTY, x = (p - DUTY)/T, A0 = roll(DUTY), A1 = roll(DUTY - e), B0 = roll(0), B1 = roll(e), h = i => { const m0 = (A0[i] - A1[i])/e*T, m1 = (B1[i] - B0[i])/e*T*(i ? .3 : 1);
+      return (2*x**3 - 3*x*x + 1)*A0[i] + (x**3 - 2*x*x + x)*m0 + (3*x*x - 2*x**3)*B0[i] + (x**3 - x*x)*m1; };
+    return [h(0), Math.max(ANK*.9, A0[1]*(1 - x)**2*(1 + 2*x) + B0[1]*x*x*(3 - 2*x) + (L ? .035 : .045)*Math.sin(Math.PI*x)**2), h(2)]; };
+  const walk = (u, L=STRIDE.Walk) => { const w = 2*Math.PI*u, c = Math.cos(w), k = L ? 1 : .15, off = [.016*Math.cos(w - 2*Math.PI*.3), -(L ? .026 : .015) + (L ? .011 : .004)*Math.cos(2*(w - 2*Math.PI*.31)), 0];
+    const P = { hips:[[Y, -.1*k*c],[BK, .022*Math.cos(w - 2*Math.PI*.3)]], spine:[[Y, .06*k*c],[X, .035*k]], chest:[[Y, .1*k*c],[BK, -.02*Math.cos(w - 2*Math.PI*.3)]], neck:[[Y, -.03*k*c]], head:[[Y, -.03*k*c],[X, .012*Math.cos(2*w)]] };
+    for (const [s,S] of SIDES){ const ph = s > 0 ? u : u + .5, [z, y, a] = footAt(ph, L), p = 2*Math.PI*ph;
+      plant(P, off, S, v(s*.08, y, z), v(s*.1, 0, 1), Qs([[X, a],[Y, s*.12]]));
+      P['upper_arm'+S] = [[BK, s*.05],[X, .02 + .32*k*Math.cos(p - .25)]]; P['forearm'+S] = [[X, -.24 - .2*k*Math.max(0, -Math.cos(p - .5))]]; }
+    return [P, off]; };
+  // standing about between one thing and the next: the same weight shift, with the arms hanging loose
+  const stand0 = u => { const [P, off] = idle(u), w = 2*Math.PI*u; for (const [s,S] of SIDES){ P['upper_arm'+S] = [[BK, s*(.06 + .012*Math.sin(w))],[X, .03 + .02*Math.sin(w + s)]]; P['forearm'+S] = [[X, -.2 - .02*Math.sin(2*w)]]; P['hand'+S] = []; } return [P, off]; };
   // wave: the right hand comes out of the pocket, the elbow lifts out to the side and the forearm swings, palm to the viewer
   const wave = u => { const [P] = idle(0), e = sst(0,.2,u)*(1 - sst(.8,1,u)), k = Math.sin(6*Math.PI*(u - .12))*sst(.12,.25,u)*(1 - sst(.72,.86,u));
     const dF = v(-.12, 1, .1).applyAxisAngle(Z, .38*k), dH = dF.clone().applyAxisAngle(Z, .22*Math.sin(6*Math.PI*(u - .12) - .7)*sst(.12,.25,u));
@@ -793,7 +839,7 @@ export function buildCharacter(sp){
       hp.push(HIP.x + off[0], HIP.y + off[1], HIP.z + off[2]); }
     return new THREE.AnimationClip(name, n/30, names.map(b=>new THREE.QuaternionKeyframeTrack(b + '.quaternion', times, q[b])).concat(new THREE.VectorKeyframeTrack('hips.position', times, hp))); };
   const mixer = new THREE.AnimationMixer(root), act = {};
-  for (const c of [clip('Idle', idle, 240), clip('Walk', walk, 30), clip('Wave', wave, 72)]) act[c.name] = mixer.clipAction(c);
+  for (const c of [clip('Idle', idle, 240), clip('Wave', wave, 72)]) act[c.name] = mixer.clipAction(c);
 
   // ---------- Room poses: pacing with a cube, a laptop on the knees, lying back with a phone, cross-legged at a chess board ----------
   const Qs = list => { const r = new THREE.Quaternion(); for (const x of list || []) r.premultiply(x.isQuaternion ? x : qa(x[0], x[1])); return r; };
@@ -821,7 +867,7 @@ export function buildCharacter(sp){
   const cubeHands = P => { for (const [s,S] of SIDES){ const dH = v(-s*.3, .3, 1).normalize(), pc = CUBE.clone().add(v(s*.05, -.01, -.005)).addScaledVector(dH, -.05);
     const [u,f,h] = armIK(s, pc, v(s*.6, -1, -.5), dH, v(-s, .2, 0)); P['upper_arm'+S] = [u]; P['forearm'+S] = [f]; P['hand'+S] = [h]; } };
   const cubeIdle = u => { const [P, off] = idle(u), w = 2*Math.PI*u; P.neck = [[X, .3]]; P.head = [[X, .22 + .03*Math.sin(2*w)],[Y, .06*Math.sin(w)]]; cubeHands(P); return [P, off]; };
-  const cubeWalk = u => { const [P, off] = walk(u, .34), w = 2*Math.PI*u; P.neck = [[X, .3]]; P.head = [[X, .22],[Y, .03*Math.sin(w)]]; cubeHands(P); return [P, off]; };
+  const cubeWalk = (u, L=STRIDE.CubeWalk) => { const [P, off] = walk(u, L), w = 2*Math.PI*u; P.neck = [[X, .3]]; P.head = [[X, .22],[Y, .03*Math.sin(w)]]; cubeHands(P); return [P, off]; };
 
   // sitting on the edge of a bed, feet on the floor, laptop on the thighs; nods on the beat, taps a foot, types
   const SEAT = .655;                                  // hip joints over the bottom bunk's mattress
@@ -903,7 +949,7 @@ export function buildCharacter(sp){
     if (u === 0 && o.pad) props.padC = { p:v(0, y + .19, .33), q:qa(X, -.35) };
     return [P, off]; };
   // clips are built the first time they are asked for: most people only ever need a few of them
-  const LAZY = { CubeIdle:[cubeIdle, 240], CubeWalk:[cubeWalk, 30], Laptop:[laptop, 150], Scroll:[scroll, 240], Chess:[chess, 165], Game:[game, 180], Sketch:[sketch, 240], Sleep:[sleep, 240],
+  const LAZY = { Walk:[u=>walk(u), 30], Step:[u=>walk(u, 0), 30], Stand:[stand0, 240], CubeIdle:[cubeIdle, 240], CubeWalk:[u=>cubeWalk(u), 30], CubeStep:[u=>cubeWalk(u, 0), 30], Laptop:[laptop, 150], Scroll:[scroll, 240], Chess:[chess, 165], Game:[game, 180], Sketch:[sketch, 240], Sleep:[sleep, 240],
     Sit:[sit(SEATC, { fz:.38 }), 120], SitPad:[sit(SEATC, { fz:.38, pad:true, still:true }), 120], SitTable:[sit(SEATC, { fz:.36, table:true, lean:.06, neck:.16, head:.14, still:true }), 120],
     SitBed:[sit(SEAT), 120], SitNod:[sit(SEAT, { nod:true, neck:.12, head:.08, still:true }), 150] };
   for (const n in LAZY) Object.defineProperty(act, n, { configurable:true, enumerable:true, get(){ const a = mixer.clipAction(clip(n, ...LAZY[n])); Object.defineProperty(act, n, { value:a, enumerable:true }); return a; } });
@@ -935,14 +981,18 @@ export function buildCharacter(sp){
       W.addScaledVector(dh, -T.a).addScaledVector(pn, -T.b).addScaledVector(fr, -T.c); }
     const [u, f, h] = armIK(s, W, R(pole, true), dH && R(dH, true), palm && R(palm, true));
     bones['upper_arm'+S].quaternion.slerp(u, w); bones['forearm'+S].quaternion.slerp(f, w); bones['hand'+S].quaternion.slerp(h, w); };
+  // stand: keep a foot where it is on the floor (a world point and turn) while the body moves over it, by w
+  const stand = (S, p, q, w) => { if (w <= .001) return; const c = bones.hips; c.updateWorldMatrix(true, false); const mi = c.matrixWorld.clone().invert(), hq = c.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const F = p.clone().applyMatrix4(mi).add(BONES.hips[0]), fw = hq.clone().multiply(q), pole = Z.clone().applyQuaternion(fw).add(v(0, .25, 0)), [t, sh, fo] = legIK(S, F, pole, fw);
+    bones['thigh'+S].quaternion.slerp(t, w); bones['shin'+S].quaternion.slerp(sh, w); bones['foot'+S].quaternion.slerp(fo, w); };
   // anchor: hang an object on a bone at a point (and turn) given in body coordinates, in the current pose
   const anchor = (n, p, obj, q=new THREE.Quaternion()) => { root.updateMatrixWorld(true); const b = bones[n], bq = new THREE.Quaternion(), yq = new THREE.Quaternion();
     obj.position.copy(b.worldToLocal(body.localToWorld(p.clone()))); b.getWorldQuaternion(bq); body.getWorldQuaternion(yq); obj.quaternion.copy(bq.invert().multiply(yq).multiply(q)); b.add(obj); return obj; };
 
   // blinking is driven here, so it keeps going under any clip
-  const OPEN = -.66, SHUT = 1.15; let bt = 1.5 + Math.random(), shut = 0; lids.forEach(l=>l.rotation.x = OPEN);
+  const OPEN = -.66, SHUT = 1.4; let bt = 1.5 + Math.random(), shut = 0; lids.forEach(l=>l.rotation.x = OPEN);
   let talking = false, tt = Math.random()*9, open = 0;
-  const tick = dt => { bt -= dt; if (bt < -.16) bt = 2.4 + Math.random()*2.6; const k = Math.max(shut, bt < 0 ? Math.sin(Math.min(1, -bt/.16)*Math.PI) : 0); for (const l of lids) l.rotation.x = lerp(OPEN, SHUT, k);
+  const tick = dt => { bt -= dt; if (bt < -.16) bt = 2.4 + Math.random()*2.6; const k = Math.max(shut, bt < 0 ? Math.sin(Math.min(1, -bt/.16)*Math.PI) : 0); for (const l of lids){ l.rotation.x = lerp(OPEN, SHUT, k); l.scale.z = lerp(.0099, .0146, k); }
     // syllables: a quick open-shut, louder and softer in waves, and a pause now and then
     tt += dt; const want = talking ? Math.abs(Math.sin(tt*10.5))**.8*(.55 + .45*Math.sin(tt*2.3))*(Math.sin(tt*.9) > -.85 ? 1 : 0) : 0;
     open += (want - open)*Math.min(1, dt*22);
@@ -953,5 +1003,5 @@ export function buildCharacter(sp){
   const eyes = k => { shut = k; };
   // hand shape per side: open, relax, type, grip or pinch
   const hand = (S, kind) => { for (const k in hands[S]) hands[S][k].visible = k === kind; };
-  return { root, head:bones.head, bones, mixer, act, tick, height:sp.height, look, reach, anchor, props, hand, tips, eyes, talk };
+  return { root, head:bones.head, bones, mixer, act, tick, height:sp.height, stride:n => STRIDE[n], look, reach, stand, anchor, props, hand, tips, eyes, talk };
 }

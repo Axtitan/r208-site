@@ -21,13 +21,11 @@ export function createPlant(ctx, { plantG, GARD }){
   if (plantG.soil) plantG.soil.material = soilM;
 
   // the leaves it grows: same shape as the ones it has, hidden until their stage
-  const leafM = mat(0x4f9e3c, { roughness:.6 }), stemM = mat(0x2f6a2a, { roughness:.7 });
-  const stems = plantG.leaves.children.filter(c => c.isGroup);
+  const stemM = mat(0x4b8a3a, { roughness:.7 });
+  const stems = plantG.leaves.children.filter(c => c.isGroup && c !== plantG.sprout);
   stems.forEach(s => s.userData.rz = s.rotation.z);
   const extra = [...Array(EXTRA)].map((_, i) => {
-    const h = .17 + (i%3)*.06, s = new THREE.Group(); s.rotation.y = i*2.4 + 1.2; s.rotation.z = .2 + (i%3)*.16; s.userData.rz = s.rotation.z;
-    const st = new THREE.Mesh(new THREE.CylinderGeometry(.005, .006, h, 6), stemM); st.position.y = h/2; s.add(st);
-    const lf = new THREE.Mesh(new THREE.SphereGeometry(.07, 14, 10), leafM); lf.position.y = h + .03; lf.scale.set(.5, .14, 1); lf.rotation.x = .5; lf.castShadow = true; s.add(lf);
+    const s = plantG.stem(.15 + (i%3)*.07, i*2.4 + 1.2, -.22 - (i%3)*.15, .9); s.userData.rz = s.rotation.z;
     s.scale.setScalar(.001); s.visible = false; plantG.leaves.add(s); stems.push(s); return { g:s, k:0 }; });
   // the flower: a bud on a tall stem that opens into five petals
   const flower = new THREE.Group(); flower.position.y = .36; plantG.leaves.add(flower);
@@ -128,7 +126,7 @@ export function createPlant(ctx, { plantG, GARD }){
   function look(dt){
     // the plant's state shows whether or not you are playing
     const z = zone(), droop = z === 'over' ? .32 : z === 'wet' ? .14 : z === 'dry' ? .3*(1 - P.m/BAND[0]) : 0;
-    for (const s of stems) s.rotation.z += (s.userData.rz + droop - s.rotation.z)*Math.min(1, dt*2);
+    for (const s of stems) s.rotation.z += (s.userData.rz - droop - s.rotation.z)*Math.min(1, dt*2);
     soilM.color.copy(dry).lerp(wet, Math.min(1, P.m/1.1));
     extra.forEach((x, i) => { const want = P.st > i ? 1 : 0; x.k += (want - x.k)*Math.min(1, dt*2.2);
       const k = x.k, s = k < .001 ? .001 : k*(1 + .25*Math.sin(Math.min(1, k)*Math.PI)); x.g.scale.setScalar(s); x.g.visible = k > .01; });
