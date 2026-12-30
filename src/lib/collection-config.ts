@@ -50,10 +50,10 @@ export const COLLECTIONS: Record<string, CollectionConfig> = {
     createLabel: "+ New service",
     description:
       "The eight main services are always on the site, because each one is a part of the key on the home page. You can change their name and introduction here. A service you add yourself gets its own simple page.",
-    viewPath: (r) => `/service-${r.slug}.html`,
+    viewPath: (r) => `/service-${r.slug}`,
     fields: [
       { key: "name", label: "Name", type: "text", required: true },
-      { key: "slug", label: "URL slug", type: "text", help: "The end of the page address: /service-<slug>.html. Leave it as it is for the eight main services." },
+      { key: "slug", label: "URL slug", type: "text", help: "The end of the page address: /service-<slug>. Leave it as it is for the eight main services." },
       { key: "num", label: "Number", type: "text", placeholder: "01" },
       { key: "cat", label: "Category", type: "select", options: CAT_OPTIONS },
       { key: "tags", label: "Tags", type: "text", placeholder: "Websites / Online shops / Web apps", help: "Shown only on services you add yourself." },

@@ -127,7 +127,7 @@ export const adminSessions = pgTable("admin_sessions", {
   expiresAt: timestamp("expires_at").notNull(),
 });
 
-/* Contact-form submissions from contact.html. */
+/* Contact-form submissions. The IP address is cleared after 30 days. */
 export const enquiries = pgTable("enquiries", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),

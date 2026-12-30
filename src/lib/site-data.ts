@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { posts, projects, services, testimonials, type Post, type Project, type ProjectSection, type ProjectLink, type Service, type Testimonial } from "@/db/schema";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import sampleProjects from "@/site/projects.json";
 import { SERVICES } from "@/site/content";
 import { SAMPLE_POST } from "@/site/sample";
@@ -75,13 +75,16 @@ export async function getTestimonials(): Promise<Testimonial[]> {
     .orderBy(asc(testimonials.sortOrder), asc(testimonials.id));
 }
 
-export async function getPublishedPosts(): Promise<Post[]> {
+/* The list of posts, without their text: that is only read for the post somebody opens. */
+export async function getPublishedPosts(): Promise<Omit<Post, "body">[]> {
   await ensureSeeded();
+  const { body: _body, ...listed } = getTableColumns(posts);
   return db
-    .select()
+    .select(listed)
     .from(posts)
     .where(eq(posts.published, true))
-    .orderBy(desc(posts.publishedAt), desc(posts.id));
+    .orderBy(desc(posts.publishedAt), desc(posts.id))
+    .limit(200);
 }
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {

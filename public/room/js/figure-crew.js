@@ -33,19 +33,21 @@ const armOut = s => v(s*Math.cos(ARM_A), Math.sin(ARM_A), 0);
 const armPt = (s,t) => v(s*SHX, SHY, 0).addScaledVector(armDir(s), t);
 let BI = {};                                          // bone name -> index, set while building
 
+const mid = new THREE.Vector3();
 class Geo {
   constructor(){ this.p = []; this.uv = []; this.i = []; this.si = []; this.sw = []; this.seams = []; }
   vert(pt, w, u=0, vv=0){
-    const e = Object.entries(w || {}).filter(a=>a[1] > 0).sort((a,b)=>b[1]-a[1]).slice(0,4), t = e.reduce((s,a)=>s+a[1], 0);
-    this.p.push(pt.x, pt.y, pt.z); this.uv.push(u, vv);
-    for (let k=0;k<4;k++){ this.si.push(e[k] ? BI[e[k][0]] : 0); this.sw.push(e[k] ? e[k][1]/t : 0); }
+    if (w !== this.lastW || !this.lastS){ this.lastW = w;      // (a whole ring shares its weights)
+      const e = Object.entries(w || {}).filter(a=>a[1] > 0).sort((a,b)=>b[1]-a[1]).slice(0,4), t = e.reduce((s,a)=>s+a[1], 0);
+      this.lastS = [0,1,2,3].map(k=>e[k] ? BI[e[k][0]] : 0); this.lastT = [0,1,2,3].map(k=>e[k] ? e[k][1]/t : 0); }
+    const s = this.lastS, q = this.lastT; this.p.push(pt.x, pt.y, pt.z); this.uv.push(u, vv); this.si.push(s[0], s[1], s[2], s[3]); this.sw.push(q[0], q[1], q[2], q[3]);
     return this.p.length/3 - 1;
   }
   // every triangle is wound to face away from o (a point inside, or a function of the triangle's centre): the ink outlines cull by winding
   tri(a,b,c,o){
-    const P = this.p, A = v(P[3*a],P[3*a+1],P[3*a+2]), B = v(P[3*b],P[3*b+1],P[3*b+2]), C = v(P[3*c],P[3*c+1],P[3*c+2]);
-    const n = B.clone().sub(A).cross(C.clone().sub(A)), f = A.add(B).add(C).multiplyScalar(1/3);
-    if (n.dot(f.clone().sub(typeof o === 'function' ? o(f) : o)) < 0) this.i.push(a,c,b); else this.i.push(a,b,c);
+    const P = this.p, A = 3*a, B = 3*b, C = 3*c, ax = P[A], ay = P[A+1], az = P[A+2], ux = P[B] - ax, uy = P[B+1] - ay, uz = P[B+2] - az, wx = P[C] - ax, wy = P[C+1] - ay, wz = P[C+2] - az;
+    mid.set(ax + (ux + wx)/3, ay + (uy + wy)/3, az + (uz + wz)/3); const q = typeof o === 'function' ? o(mid) : o;
+    if ((uy*wz - uz*wy)*(mid.x - q.x) + (uz*wx - ux*wz)*(mid.y - q.y) + (ux*wy - uy*wx)*(mid.z - q.z) < 0) this.i.push(a,c,b); else this.i.push(a,b,c);
   }
   loft(rings, wts, { cap=[true,true], urep=1, vrep=1, swap=false }={}){
     const n = rings[0].length, m = rings.length, ids = [], W = j => Array.isArray(wts) ? wts[j] : wts;
@@ -95,6 +97,8 @@ class Batch {
     (this.m.get(mat) || this.m.set(mat, []).get(mat)).push(geo); return this; }
   into(parent, each){ if (parent.userData.pool) return parent.userData.pool(this, !!each); this.plain(); for (const [mat, list] of this.m){ const mesh = new THREE.Mesh(mergeGeometries(list), mat); mesh.castShadow = !mat.userData.noShadow; mesh.receiveShadow = true; parent.add(mesh); if (each) each(mesh); } }
 }
+// (how finely heads and hair are cut: phones get two thirds of it)
+const FINE = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600 ? 64 : 96;
 // a big sphere (the head, the hair) with every other row and column: plenty for its ink line and its shadow, at a quarter of the triangles
 const big = g => g.type === 'SphereGeometry' && g.parameters.widthSegments >= 60;
 function thin([g]){ const ix = [], w = g.parameters.widthSegments, h = g.parameters.heightSegments, at = (y, x) => y*(w + 1) + x;
@@ -330,9 +334,14 @@ export function buildCharacter(sp){
     for (const { g, mat, ink } of pool){ const n = g.attributes.position.count, plain = easy(mat), key = plain ? mat.type + mat.side : mat.uuid, own = mat.vertexColors && g.attributes.color, keys = ['position','normal','skinIndex','skinWeight'];
       if (ink && mat.userData.ol){ const o = pick(g, keys, big(g) ? thin([g]) : null); o.setAttribute('olw', new THREE.BufferAttribute(new Float32Array(n).fill(mat.userData.ol), 1)); inks.push(o); }
       if (plain){ const c = new Float32Array(n*3), a = own && own.array; for (let i=0;i<n;i++) c.set([mat.color.r*(a ? a[i*3] : 1), mat.color.g*(a ? a[i*3+1] : 1), mat.color.b*(a ? a[i*3+2] : 1)], i*3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
-      (by.get(key) || by.set(key, { mat, plain, list:[] }).get(key)).list.push(pick(g, plain || own ? [...keys, 'color', ...(plain ? [] : ['uv'])] : [...keys, 'uv'])); }
-    const add = (g, m) => { const o = new THREE.SkinnedMesh(g, m); o.frustumCulled = false; body.add(o); o.bind(skeleton); return o; };
-    for (const { mat, plain, list } of by.values()){ let m = mat; if (plain){ m = mat.clone(); m.color.set('#ffffff'); m.vertexColors = true; } add(mergeGeometries(list), m).receiveShadow = true; }
+      const e = by.get(key) || by.set(key, { mat, plain, list:[], far:[] }).get(key); e.list.push(pick(g, plain || own ? [...keys, 'color', ...(plain ? [] : ['uv'])] : [...keys, 'uv'])); e.far.push(big(g) ? thin([g]) : null); }
+    // bone numbers go to the graphics card as floats: on Windows whole numbers make it build every shader a second time, at the first picture. The reach is generous, so nobody has to be measured in every pose
+    const add = (g, m) => { g.setAttribute('skinIndex', new THREE.BufferAttribute(Float32Array.from(g.attributes.skinIndex.array), 4));
+      const o = new THREE.SkinnedMesh(g, m); o.boundingSphere = new THREE.Sphere(v(0, .8, .15), 1.7); body.add(o); o.bind(skeleton); return o; };
+    for (const { mat, plain, list, far } of by.values()){ let m = mat; if (plain){ m = mat.clone(); m.color.set('#ffffff'); m.vertexColors = true; } const g = mergeGeometries(list); add(g, m).receiveShadow = true;
+      if (far.some(Boolean)){           // from across the room the head and hair are drawn with fewer triangles: a second list of corners, after the first
+        const near = g.index.array, low = []; let v0 = 0; list.forEach((q, k) => { const ix = far[k] || q.index.array; for (let i=0;i<ix.length;i++) low.push(ix[i] + v0); v0 += q.attributes.position.count; });
+        const all = new (v0 > 65535 ? Uint32Array : Uint16Array)(near.length + low.length); all.set(near); all.set(low, near.length); g.setIndex(new THREE.BufferAttribute(all, 1)); g.setDrawRange(0, near.length); root.userData.reach = f => { root.userData.far = f; f ? g.setDrawRange(near.length, low.length) : g.setDrawRange(0, near.length); }; } }
     const o = add(mergeGeometries(inks), shellInk); o.castShadow = o.userData.outline = o.userData.castInk = true; };
   const skinned = (geo, mat) => skinMesh(geo.build(), mat);
   const skinBatch = (B, wf) => { for (const [mat, list] of B.m){ const g = mergeGeometries(list), P = g.attributes.position, si = [], sw = [];   // details that ride on skinned cloth get its weights
@@ -605,7 +614,7 @@ export function buildCharacter(sp){
   {
     const G = rigid('head'), B = new Batch();
     // the skull carries the beard and a buzz cut as colour, raised a little off the skin
-    const hg = new THREE.SphereGeometry(1, 96, 72), P = hg.attributes.position, cols = new Float32Array(P.count*3);
+    const hg = new THREE.SphereGeometry(1, FINE, FINE === 96 ? 72 : 48), P = hg.attributes.position, cols = new Float32Array(P.count*3);
     const cS = new THREE.Color(sp.skin), cB = new THREE.Color(sp.beard ? sp.beard.color : sp.skin), cH = new THREE.Color(H.color), c = new THREE.Color();
     for (let i=0;i<P.count;i++){ const n = v(P.getX(i), P.getY(i), P.getZ(i)), p = headPt(n), b = beard(n, p), h = H.kind === 'buzz' ? hairEdge(n, p) : 0;
       p.addScaledVector(p.clone().sub(HC).normalize(), (sp.beard ? sp.beard.thick : 0)*b + .004*h); P.setXYZ(i, p.x, p.y, p.z);
@@ -677,7 +686,7 @@ export function buildCharacter(sp){
         let best = -1; for (const c of clumps){ const k = c.dot(n); if (k > best) best = k; }
         const bump = H.bump*Math.sqrt(Math.max(0, 1 - (Math.acos(Math.min(1, best))/H.cr)**2));
         return [HC.clone().addScaledVector(u, lerp(dh*.93, Math.max(disc > 0 ? (-Bq + Math.sqrt(disc))/(2*A) - .012 : 0, dh + .006) + bump, g)), bump/H.bump]; };
-      const cg = new THREE.SphereGeometry(1, 96, 68), C = cg.attributes.position, hc = new Float32Array(C.count*3), c0 = new THREE.Color(H.color), c1 = new THREE.Color(H.hi || H.color), cc = new THREE.Color();
+      const cg = new THREE.SphereGeometry(1, FINE, FINE === 96 ? 68 : 46), C = cg.attributes.position, hc = new Float32Array(C.count*3), c0 = new THREE.Color(H.color), c1 = new THREE.Color(H.hi || H.color), cc = new THREE.Color();
       for (let i=0;i<C.count;i++){ const [p, k] = hairAt(v(C.getX(i), C.getY(i), C.getZ(i)).normalize()); C.setXYZ(i, p.x, p.y, p.z); cc.copy(c0).lerp(c1, k**1.5); hc.set([cc.r, cc.g, cc.b], 3*i); }
       if (H.hi) cg.setAttribute('color', new THREE.BufferAttribute(hc, 3));
       cg.computeVertexNormals(); B.add(M.hair, cg);
@@ -1001,7 +1010,10 @@ export function buildCharacter(sp){
   const talk = on => { talking = on; };
   // eyes: 1 keeps them shut (asleep), 0 leaves them to blink
   const eyes = k => { shut = k; };
+  // far: seen from across the room. few: on a phone the lids (a few dots wide from there) and the ink on the hands are left out too
+  let was = null; const setFar = (far, few) => { const now = far ? few && shut < .5 ? 2 : 1 : 0; if (now === was) return; was = now; root.userData.reach?.(far);
+    for (const l of lids) l.visible = now < 2; for (const S of ['L','R']) bones['hand'+S].traverse(o => { if (o.userData.outline) o.visible = now < 2; }); };
   // hand shape per side: open, relax, type, grip or pinch
   const hand = (S, kind) => { for (const k in hands[S]) hands[S][k].visible = k === kind; };
-  return { root, head:bones.head, bones, mixer, act, tick, height:sp.height, stride:n => STRIDE[n], look, reach, stand, anchor, props, hand, tips, eyes, talk };
+  return { root, head:bones.head, bones, mixer, act, tick, height:sp.height, stride:n => STRIDE[n], look, reach, stand, anchor, props, hand, tips, eyes, talk, distance:setFar };
 }

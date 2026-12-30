@@ -1,0 +1,5 @@
+Contact: mailto:r208technologies@gmail.com
+Expires: 2027-12-30T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://www.r208tech.com/.well-known/security.txt
+Policy: https://www.r208tech.com/terms

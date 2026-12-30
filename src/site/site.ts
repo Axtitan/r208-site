@@ -17,6 +17,8 @@ export type ProjectView = {
 export type AssetView = { id: number; kind: string; filename: string; mimeType: string; size: number; caption: string; url?: string };
 export type ServiceRow = { slug: string; name: string; tags: string; lede: string; cat: string };
 export type QuoteView = { quote: string; name: string; role: string };
+/* a post in a list, without its text */
+export type ListedPost = Omit<PostView, "body">;
 export type PostView = {
   slug: string; title: string; excerpt: string; body: string; coverUrl: string; tags: string;
   publishedAt: Date | string | null; updatedAt?: Date | string | null; seoTitle: string; seoDescription: string;
@@ -24,6 +26,8 @@ export type PostView = {
 export type Options = {
   /* true: root-relative addresses on the real domain. false: plain files next to each other */
   live: boolean;
+  /** visits are counted with Vercel Web Analytics; the privacy page says so */
+  analytics?: boolean;
   /* changes with every release, so browsers fetch new code at once */
   version: string;
   people: Person[];
@@ -85,7 +89,7 @@ const LINE_ROLES: Record<string, string> = {
 const TOPS = [-40, 22, 92, 166, 236, 300, 352, 428];
 const ORG = SITE + "/#organization";
 
-export function makeSite({ live, version, people, rows = [] }: Options) {
+export function makeSite({ live, version, people, rows = [], analytics = false }: Options) {
   /* The eight main services, with whatever was changed in the admin panel. They are always there: each is a part of the key. */
   const list: ServiceCopy[] = SERVICES.map((s) => {
     const r = rows.find((x) => x.slug === s.slug), name = r?.name.trim(), lede = r?.lede.trim();
@@ -104,9 +108,9 @@ export function makeSite({ live, version, people, rows = [] }: Options) {
   const to = (name: string) => {
     if (!live) return (name === "home" ? "index" : name.replace("/", "-")) + ".html";
     if (name === "home") return "/";
-    return name === "journal" || name.startsWith("journal/") ? "/" + name : `/${name}.html`;
+    return "/" + name;
   };
-  const full = (name: string) => SITE + (name === "home" ? "/" : name === "journal" || name.startsWith("journal/") ? "/" + name : `/${name}.html`);
+  const full = (name: string) => SITE + "/" + (name === "home" ? "" : name);
   const file = (u: string) => (live || !u.startsWith("/") ? u : /^\/(assets\/projects|previews)\//.test(u) ? u.replace(/^\/assets\/projects\//, "film/").replace(/^\/previews\//, SITE + "/previews/") : u.slice(1));
   const cover = (p: { heroImageUrl: string }, small = false) => {
     const own = COVERS[(p.heroImageUrl || "").trim()];
@@ -124,7 +128,7 @@ export function makeSite({ live, version, people, rows = [] }: Options) {
 <nav aria-label="Services"><h2>Services</h2><ul>${NEWEST.map((s) => `<li><a href="${to("service-" + s.slug)}">${esc(s.name)}</a></li>`).join("")}</ul></nav>
 <nav aria-label="Pages"><h2>R208</h2><ul>${NAV.map(([n, h]) => `<li><a href="${to(h)}">${n}</a></li>`).join("")}</ul></nav>
 <div><h2>Contact</h2><ul><li><a href="mailto:${MAIL}">${MAIL}</a></li><li class="mute">Abuja, Nigeria</li><li class="mute">Replies within one business day</li></ul></div></div>
-<div class="base"><span>© ${new Date().getFullYear()} R208 Technologies</span><a href="${to("privacy")}">Privacy</a></div></footer>`;
+<div class="base"><span>© ${new Date().getFullYear()} R208 Technologies</span><a href="${to("privacy")}">Privacy</a><a href="${to("terms")}">Terms</a><a href="${to("status")}">Status</a></div></footer>`;
 
   /* a letter on a small key. Pressing that key on a real keyboard does the same as clicking it */
   const capKey = (k: string) => `<kbd class="k1" aria-hidden="true">${esc(k)}</kbd>`;
@@ -174,7 +178,7 @@ ${all ? `<div class="fld"><label for="${id}-co">Company (optional)</label><input
       ...(p.ld || []),
     ];
     return `<!DOCTYPE html>
-<html lang="en" data-at="${at}"${live ? ` data-live data-v="${v}"` : ""}><head><meta charset="utf-8"><title>${esc(p.title)}</title>
+<html lang="en" data-at="${at}"${live ? ` data-live data-v="${v}"${analytics ? " data-analytics" : ""}` : ""}><head><meta charset="utf-8"><title>${esc(p.title)}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="${esc(clip(p.desc))}">
 ${p.noindex ? `<meta name="robots" content="noindex">` : `<link rel="canonical" href="${url}"><meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <meta property="og:site_name" content="R208"><meta property="og:type" content="${p.type || "website"}"><meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(clip(p.desc))}"><meta property="og:url" content="${url}"><meta property="og:image" content="${esc(img)}"><meta property="og:locale" content="en_US"><meta name="twitter:card" content="summary_large_image">
@@ -182,10 +186,11 @@ ${p.noindex ? `<meta name="robots" content="noindex">` : `<link rel="canonical" 
 <link rel="icon" href="${at}favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${at}touch.png"><meta name="theme-color" content="#1F2933">
 <script src="${at}loader.js${v}"></script><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${at}site.css${v}"><noscript><link rel="stylesheet" href="${FONT}"><style>.up{opacity:1!important;transform:none!important}</style></noscript></head>
 <body>${SYMBOLS}
+<a class="skip" href="#view">Skip to the content</a>
 ${header}
-<div id="view" class="${p.name === "home" ? "home" : "page"}" data-page="${p.name.replace("/", "-")}">${p.body}</div>
+<div id="view" tabindex="-1" class="${p.name === "home" ? "home" : "page"}" data-page="${p.name.replace("/", "-")}">${p.body}</div>
 ${footer}
-${p.scripts === "home" ? `<script src="${at}lenis.min.js${v}" defer></script><script src="${at}three.min.js${v}" defer></script><script src="${at}app.js${v}" defer></script><script src="${at}home.js${v}" defer></script>` : `<script src="${at}app.js${v}" defer></script>`}</body></html>
+${p.scripts === "home" ? `<script src="${at}lenis.min.js${v}" defer></script><script src="${at}three.min.js${v}" defer></script><script src="${at}app.js${v}" defer></script><script src="${at}parts.js${v}" defer></script><script src="${at}home.js${v}" defer></script>` : `<script src="${at}app.js${v}" defer></script>`}</body></html>
 `;
   };
 
@@ -238,7 +243,7 @@ ${p.scripts === "home" ? `<script src="${at}lenis.min.js${v}" defer></script><sc
     return render({
       name: "service-" + s.slug, title: s.title, desc: s.desc, crumbs: [["Services", "services"], [s.name, "service-" + s.slug]],
       ld: [{ "@type": "Service", "@id": full("service-" + s.slug) + "#service", name: s.name, serviceType: s.name, description: s.lede, provider: brief, areaServed: "Worldwide", url: full("service-" + s.slug), hasOfferCatalog: { "@type": "OfferCatalog", name: "What you get", itemListElement: s.items.map(([a, b]) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: a, description: b } })) } }, faqLd(s.faq)],
-      body: `<main><section class="top wrap b1"><div class="two"><div><h1 class="mid">${esc(s.name)}</h1><p class="lede up">${esc(s.lede)}</p><div class="links up"><a class="btn go" href="#start" data-about="${esc(s.name)}">Get a price</a></div></div><div><div class="spin" data-src="${at}parts/spin-${i}.webp" role="img" tabindex="0" aria-label="Part of a keyboard key in 3D. Drag it, or use the arrow keys, to turn it."><canvas width="440" height="440"></canvas></div><p class="hint">Drag to turn it</p></div></div></section>
+      body: `<main><section class="top wrap b1"><div class="two"><div><h1 class="mid">${esc(s.name)}</h1><p class="lede up">${esc(s.lede)}</p><div class="links up"><a class="btn go" href="#start" data-about="${esc(s.name)}">Get a price</a></div></div><div><div class="spin" data-part="${i}" style="--a:url(${at}parts/big-${i}.webp);--b:url(${at}parts/big-${i}-dark.webp)" role="img" tabindex="0" aria-label="Part of a keyboard key in 3D. Drag it, or use the arrow keys, to turn it."></div><p class="hint">Drag to turn it</p></div></div></section>
 <section class="wrap bg2"><p class="big up" style="max-width:52ch">${esc(s.about)}</p><h2 style="margin-top:var(--pad)">What you get</h2><ul class="tiles">${s.items.map(([a, b], j) => tile(a, b, j)).join("")}</ul></section>
 <section class="b1 wrap">${steps("How it works")}</section>
 ${rel.length ? `<section class="wrap bg2"><h2>Projects we did this for</h2><div class="wall" style="margin-top:48px">${rel.map(card).join("")}</div></section>` : ""}
@@ -260,7 +265,9 @@ ${faq(s.faq, rel.length ? "b1" : "bg2")}
 
   const projectPage = (p: ProjectView, assets: AssetView[], next: ProjectView | null) => {
     const img = cover(p), film = safeSrc(p.heroVideoUrl), app = isPreviewUrl(p.previewUrl) ? p.previewUrl.trim() : "";
-    const open = app ? (p.previewDevice === "browser" ? app : "/previews/phone.html?src=" + encodeURIComponent(app)) : "";
+    /* on the real site the preview has a short address of its own; next.config.ts sends it to the right file */
+    const short = live && app.match(/^\/previews\/([a-z0-9-]+)\/index\.html$/i);
+    const open = !app ? "" : p.previewDevice === "browser" ? (short ? "/open/" + short[1] : app) : short ? "/try/" + short[1] : "/previews/phone.html?src=" + encodeURIComponent(app);
     const pics = assets.filter((a) => a.kind === "image"), files = assets.filter((a) => a.kind === "file");
     const src = (a: AssetView) => a.url || `/api/files/${a.id}`;
     const media = film
@@ -300,14 +307,46 @@ ${next ? `<section class="wrap bg2"><a class="next" href="${to("project-" + esc(
 <aside class="side"><div><h2 class="plain h3">Email</h2><p style="margin-top:8px"><a href="mailto:${MAIL}">${MAIL}</a></p></div><div><h2 class="plain h3">Location</h2><p class="mute" style="margin-top:8px">Abuja, Nigeria.<br>We work with clients anywhere.</p></div><div><h2 class="plain h3">What happens next</h2><p class="mute" style="margin-top:8px">We reply, talk it through with you, then send a written scope with a fixed price. Work starts once you approve it.</p></div></aside></div></section></main>`,
   });
 
-  const privacy = () => render({
-    name: "privacy", title: "Privacy | R208", desc: "What the R208 website keeps about you, why, and how to have it deleted.", crumbs: [["Privacy", "privacy"]],
-    body: `<main><section class="top wrap b1"><h1 class="mid">Privacy</h1><p class="lede up">What this website keeps about you, and why.</p></section><section class="wrap bg2"><article class="post"><h2 style="margin-top:0">When you write to us</h2><p>The contact form sends us your name, your email address and your message, along with the services, company and budget if you fill them in. We keep them so we can reply and work on your project. We also store the IP address the message came from, which helps us stop spam.</p><h2>On your own device</h2><p>Your browser remembers whether you chose light or dark mode and which key sound you like. That stays on your device and is never sent to us.</p><h2>Tracking</h2><p>This website has no analytics and no advertising trackers.</p><h2>Other services</h2><p>The site runs on Vercel, which receives the technical details of each visit so it can deliver the pages. The fonts come from Google Fonts, so Google receives a request from your browser for them. Links to other websites follow the rules of those websites.</p><h2>See or delete your data</h2><p>Write to <a href="mailto:${MAIL}">${MAIL}</a> and we will show you what you sent us, or delete it.</p></article></section></main>`,
+  /* a page of plain text: a heading, a line under it and sections */
+  const paper = (name: string, title: string, desc: string, lede: string, parts: [string, string][], updated: string) => render({
+    name, title: `${title} | R208`, desc, crumbs: [[title, name]],
+    body: `<main><section class="top wrap b1"><h1 class="mid">${title}</h1><p class="lede up">${lede}</p></section><section class="wrap bg2"><article class="post">${parts.map(([h, x], i) => `<h2${i ? "" : ` style="margin-top:0"`}>${h}</h2>${x}`).join("")}<p class="mute" style="margin-top:48px">Last updated: ${updated}</p></article></section></main>`,
+  });
+  const mailto = `<a href="mailto:${MAIL}">${MAIL}</a>`;
+
+  const privacy = () => paper("privacy", "Privacy", "What the R208 website keeps about you, why, and how to have it deleted.", "What this website keeps about you, and why.", [
+    ["When you write to us", `<p>The contact form sends us your name, your email address and your message, along with the services, company and budget if you fill them in. We keep them so we can reply and work on your project. We also store the IP address the message came from, which helps us stop spam. It is removed from your message after about 30 days.</p>`],
+    ["Cookies and your device", `<p>This website sets no cookies for visitors. Your browser remembers whether you chose light or dark mode, which key sound you like and where you were on a page. That stays on your device and is never sent to us. The only cookie we use keeps our own team signed in to the admin panel.</p>`],
+    ["Analytics", analytics ? `<p>We count visits with Vercel Web Analytics, so we know which pages people read. It uses no cookies, does not follow you to other websites and does not tell us who you are. There are no advertising trackers.</p>` : `<p>This website has no analytics and no advertising trackers.</p>`],
+    ["Who else handles your data", `<p>The site runs on Vercel, which receives the technical details of each visit so it can deliver the pages. Messages are stored in a database at Neon and may be passed to our inbox by an email service. The fonts come from Google Fonts, so Google receives a request from your browser for them. We do not sell your data or give it to anyone for advertising. Links to other websites follow the rules of those websites.</p>`],
+    ["See, correct or delete your data", `<p>Write to ${mailto} from the address you used, and we will show you what you sent us, correct it or delete it.</p>`],
+  ], "30 December 2026");
+
+  const terms = () => paper("terms", "Terms of service", "The terms for using the R208 website, and how they relate to project work.", "The rules for using this website.", [
+    ["What this covers", `<p>These terms cover the website at ${SITE.replace("https://www.", "")}. By using it, you accept them. Project work is separate: it follows the written scope and price that you and R208 both approve before work starts.</p>`],
+    ["Prices and information", `<p>Prices on this website are typical ranges to help you plan. They are not an offer. The price for your project is the one in your written scope. We try to keep everything here correct, but it can go out of date.</p>`],
+    ["What belongs to whom", `<p>The design, text, code and characters on this website belong to R208 or to the people who licensed them to us. Client names, logos and project pictures belong to their owners. You may link to any page and quote short parts with a link. Please ask before you copy more than that.</p>`],
+    ["App previews and the Room", `<p>Some projects can be tried in your browser, and the Room has a few games. They use sample data and are there to look around in. Please don’t enter real personal details or passwords in them.</p>`],
+    ["Fair use", `<p>Don’t try to break into this website, overload it, or send spam or harmful files through its forms. If you find a security problem, please tell us at ${mailto} before you tell anyone else, so we can fix it.</p>`],
+    ["Our responsibility", `<p>The website is provided as it is. As far as the law allows, R208 is not responsible for loss caused by using it or by it being unavailable. Nothing here limits rights that the law says cannot be limited.</p>`],
+    ["Changes and law", `<p>We may update these terms, and the date below shows when we last did. They follow the laws of the Federal Republic of Nigeria.</p>`],
+    ["Questions", `<p>Write to ${mailto}.</p>`],
+  ], "30 December 2026");
+
+  /* whether everything is working, read from /api/health by the page itself */
+  const status = () => render({
+    name: "status", title: "Status | R208", desc: "Whether the R208 website, its content and its contact form are working right now.", noindex: true,
+    body: `<main><section class="top wrap b1"><h1>Status</h1><p class="lede up">Whether the website is working right now.</p></section><section class="wrap bg2"><div class="health" aria-live="polite"><div><b>Website</b><span>Working</span></div><div data-h="db"><b>Projects and journal</b><span>Checking</span></div><div data-h="db"><b>Contact form</b><span>Checking</span></div></div><p class="mute" data-h="at" style="margin-top:26px"></p><p style="margin-top:26px">Something not working for you? Write to ${mailto}.</p></section></main>`,
   });
 
   const missing = () => render({
     name: "404", title: "Page not found | R208", desc: "This page does not exist.", noindex: true,
-    body: `<main><section class="top wrap b1" style="min-height:100vh"><h1>Page not found</h1><p class="lede up">This page has moved or never existed.</p><div class="links up"><a class="btn go" href="${to("home")}">Go to the home page</a><a class="btn" href="${to("projects")}">See our work</a></div></section></main>`,
+    body: `<main><section class="top wrap b1 tall"><div class="two half"><div><h1 class="mid">Page not found</h1><p class="lede up">This page has moved or never existed.</p><div class="links up"><a class="btn go" href="${to("home")}">Go to the home page</a><a class="btn" href="${to("projects")}">See our work</a></div></div><div><div class="spin wide" data-part="8" style="--a:url(${at}parts/big-8.webp);--b:url(${at}parts/big-8-dark.webp)" role="img" tabindex="0" aria-label="The keys 4, 0 and 4 in 3D. The 0 has come off. Click it, or press 0, to put it back."></div><p class="hint"><span class="desk">Click the keys, or press 0, to put the 0 back.</span><span class="touch">Tap the keys to put the 0 back.</span></p></div></div></section></main>`,
+  });
+  /* one message on a page of its own: an error, or the answer to a form that was sent without JavaScript */
+  const note = (title: string, text: string) => render({
+    name: "note", title: `${title} | R208`, desc: text, noindex: true,
+    body: `<main><section class="top wrap b1 tall"><h1 class="mid">${esc(title)}</h1><p class="lede up">${esc(text)}</p><div class="links up"><a class="btn go" href="${to("home")}">Go to the home page</a><a class="btn" href="mailto:${MAIL}">Email us</a></div></section></main>`,
   });
 
   const room = () => render({
@@ -316,7 +355,7 @@ ${next ? `<section class="wrap bg2"><a class="next" href="${to("project-" + esc(
   });
 
   /* ---------- the journal ---------- */
-  const journal = (posts: PostView[]) => render({
+  const journal = (posts: ListedPost[]) => render({
     name: "journal", title: "Journal: Website Costs, Design & Development Advice | R208", desc: "Plain answers from R208 on what websites and apps cost, how they are built and how to keep them running.", crumbs: [["Journal", "journal"]],
     ld: [{ "@type": "Blog", "@id": full("journal") + "#blog", name: "R208 Journal", url: full("journal"), publisher: brief, blogPost: posts.map((p) => ({ "@type": "BlogPosting", headline: p.title, url: full("journal/" + p.slug), datePublished: iso(p.publishedAt) })) }],
     body: `<main><section class="top wrap b1"><h1>Journal</h1><p class="lede up">Plain answers on what websites and apps cost, how they are built and how to keep them running.</p></section><section class="wrap bg2">${posts.map((p) => `<a class="entry" href="${to("journal/" + esc(p.slug))}"><time datetime="${(iso(p.publishedAt) || "").slice(0, 10)}">${day(p.publishedAt)}</time><div><h2 class="plain h3">${esc(p.title)}</h2><p>${esc(p.excerpt)}</p></div><span class="key" style="min-height:48px;padding:0 20px">Read it</span></a>`).join("") || `<p class="big">The first post is on its way.</p>`}</section></main>${start("Have a question we should answer?", "Ask us here. If other people would find the answer useful, we will write it up.")}`,
@@ -331,7 +370,7 @@ ${next ? `<section class="wrap bg2"><a class="next" href="${to("project-" + esc(
   };
 
   /* a plain-text guide to the site for AI assistants: https://llmstxt.org */
-  const llms = (projects: ProjectView[], posts: PostView[]) => `# R208
+  const llms = (projects: ProjectView[], posts: ListedPost[]) => `# R208
 
 > R208 (R208 Technologies) is a digital agency of ten people in Abuja, Nigeria. It designs and builds websites, apps, brands, 3D, video and AI automation, and tests software for security problems. It works with clients anywhere.
 
@@ -361,7 +400,7 @@ ${posts.map((p) => `- [${p.title}](${full("journal/" + p.slug)}): ${p.excerpt}`)
 ${[...ABOUT_FAQ, ...SERVICES_FAQ].map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}
 `;
 
-  return { home, services: servicesPage, service: servicePage, projects: projectsPage, project: projectPage, about, contact, privacy, missing, room, journal, post, llms };
+  return { home, services: servicesPage, service: servicePage, projects: projectsPage, project: projectPage, about, contact, privacy, terms, status, missing, note, room, journal, post, llms };
 }
 
 /* Minimal, safe Markdown: the text is escaped first, then headings, bold, italic, code, lists and links are converted.

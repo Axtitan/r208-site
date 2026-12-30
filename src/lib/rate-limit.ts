@@ -1,6 +1,6 @@
 import { db } from "@/db";
-import { rateEvents } from "@/db/schema";
-import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { adminSessions, enquiries, rateEvents } from "@/db/schema";
+import { and, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 
 /* The client IP. On Vercel both headers are set by the platform (client-sent
    values are overwritten), so they can't be spoofed there. */
@@ -49,6 +49,17 @@ export async function hit(
   return { id, count };
 }
 
+/* Takes a one-time claim on `key`. True for the first caller within the window, false for everyone after it. The first is the
+   row with the lowest number, so two requests at the same moment can't both be told they are first. */
+export async function claim(bucket: string, key: string, windowMinutes: number): Promise<{ id: number; first: boolean }> {
+  const { id } = await hit(bucket, key, windowMinutes);
+  const [row] = await db
+    .select({ first: sql<number>`min(${rateEvents.id})::int` })
+    .from(rateEvents)
+    .where(and(eq(rateEvents.bucket, bucket), eq(rateEvents.key, key), gte(rateEvents.createdAt, new Date(Date.now() - windowMinutes * 60_000))));
+  return { id, first: row.first === id };
+}
+
 /* Removes a key's events from a bucket (e.g. failures after a good login). */
 export async function clearKey(bucket: string, key: string): Promise<void> {
   await db.delete(rateEvents).where(and(eq(rateEvents.bucket, bucket), eq(rateEvents.key, key)));
@@ -58,9 +69,12 @@ export async function deleteEvents(ids: number[]): Promise<void> {
   if (ids.length) await db.delete(rateEvents).where(inArray(rateEvents.id, ids));
 }
 
-/* Keep the table small: drop events older than 24h. */
-export async function pruneEvents(): Promise<void> {
-  await db
-    .delete(rateEvents)
-    .where(lt(rateEvents.createdAt, new Date(Date.now() - 24 * 3600_000)));
+const ago = (days: number) => new Date(Date.now() - days * 24 * 3600_000);
+
+/* Housekeeping, run after a message or a sign-in: events older than a day go, sessions that have ended go, and the IP
+   address on a message goes after 30 days, as the privacy page promises. */
+export async function tidy(): Promise<void> {
+  await db.delete(rateEvents).where(lt(rateEvents.createdAt, ago(1)));
+  await db.delete(adminSessions).where(lt(adminSessions.expiresAt, new Date()));
+  await db.update(enquiries).set({ ip: "" }).where(and(ne(enquiries.ip, ""), lt(enquiries.createdAt, ago(30))));
 }

@@ -28,6 +28,11 @@ const SECTIONS = [
     title: "Enquiries",
     desc: "Messages sent through the contact forms on the website.",
   },
+  {
+    href: "/admin/security",
+    title: "Security and backup",
+    desc: "Turn on two-step sign-in, and download a copy of everything.",
+  },
 ];
 
 export default function AdminHome() {

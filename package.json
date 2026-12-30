@@ -7,7 +7,12 @@
     "start": "next start",
     "lint": "eslint .",
     "db:migrate": "node scripts/migrate.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/unit/*.test.ts\"",
+    "test:api": "node --test tests/live/api.test.mjs",
+    "test:browser": "node tests/live/browser.mjs",
+    "test:smoke": "node tests/live/smoke.mjs",
+    "preview": "node scripts/preview.ts"
   },
   "dependencies": {
     "dotenv": "17.3.1",

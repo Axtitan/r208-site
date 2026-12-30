@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { projectAssets, projects } from "@/db/schema";
 import { isAdmin } from "@/lib/auth";
+import { rowId } from "@/lib/ids";
 import { isInlineSafe, safeFilename } from "@/lib/uploads";
 import { eq } from "drizzle-orm";
 
@@ -11,8 +12,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const assetId = Number(id);
-  if (!Number.isInteger(assetId)) {
+  const assetId = rowId(id);
+  if (!assetId) {
     return new Response("Not found", { status: 404 });
   }
 

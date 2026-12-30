@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { projectAssets, projects, type ProjectLink, type ProjectSection } from "@/db/schema";
 import { isAdmin, unauthorized } from "@/lib/auth";
+import { rowId } from "@/lib/ids";
 import { isPreviewUrl, isSafeUrl } from "@/site/site";
 import { asc, eq, and, ne } from "drizzle-orm";
 
@@ -31,7 +32,7 @@ export async function GET(
 ) {
   if (!(await isAdmin())) return unauthorized();
   const { id } = await params;
-  const data = await loadProject(Number(id));
+  const data = await loadProject(rowId(id));
   if (!data) return Response.json({ error: "Not found" }, { status: 404 });
   return Response.json(data);
 }
@@ -52,11 +53,14 @@ export async function PUT(
 ) {
   if (!(await isAdmin())) return unauthorized();
   const { id } = await params;
-  const projectId = Number(id);
+  const projectId = rowId(id);
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return Response.json({ error: "Invalid body" }, { status: 400 });
 
   const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : undefined);
+  // Generous limits: they stop a pasted novel or a broken client, not real writing.
+  const long = Object.entries({ name: 160, slug: 120, year: 20, client: 160, role: 300, catLabel: 120, cats: 200, heroImageUrl: 2000, heroVideoUrl: 2000, previewUrl: 300, intro: 5000 }).find(([k, n]) => (str(k)?.length ?? 0) > n);
+  if (long) return Response.json({ error: `${long[0]} is too long (max ${long[1]} characters)` }, { status: 400 });
 
   const update: Partial<typeof projects.$inferInsert> = { updatedAt: new Date() };
 
@@ -103,6 +107,9 @@ export async function PUT(
   if (typeof body.featured === "boolean") update.featured = body.featured;
   if (typeof body.published === "boolean") update.published = body.published;
 
+  if ((Array.isArray(body.sections) && (body.sections.length > 40 || JSON.stringify(body.sections).length > 200_000)) || (Array.isArray(body.links) && (body.links.length > 40 || JSON.stringify(body.links).length > 40_000))) {
+    return Response.json({ error: "That is too much text for one project page." }, { status: 400 });
+  }
   if (Array.isArray(body.sections)) {
     update.sections = (body.sections as ProjectSection[])
       .filter((s) => s && typeof s.heading === "string" && typeof s.body === "string")
@@ -152,6 +159,6 @@ export async function DELETE(
 ) {
   if (!(await isAdmin())) return unauthorized();
   const { id } = await params;
-  await db.delete(projects).where(eq(projects.id, Number(id)));
+  await db.delete(projects).where(eq(projects.id, rowId(id)));
   return Response.json({ ok: true });
 }

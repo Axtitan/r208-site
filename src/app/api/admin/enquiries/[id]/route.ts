@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { enquiries } from "@/db/schema";
 import { isAdmin, unauthorized } from "@/lib/auth";
+import { rowId } from "@/lib/ids";
 import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ export async function PATCH(
   const [row] = await db
     .update(enquiries)
     .set({ read: body.read })
-    .where(eq(enquiries.id, Number(id) || 0))
+    .where(eq(enquiries.id, rowId(id)))
     .returning({ id: enquiries.id, read: enquiries.read });
   if (!row) return Response.json({ error: "Not found" }, { status: 404 });
   return Response.json(row);
@@ -31,6 +32,6 @@ export async function DELETE(
 ) {
   if (!(await isAdmin())) return unauthorized();
   const { id } = await params;
-  await db.delete(enquiries).where(eq(enquiries.id, Number(id) || 0));
+  await db.delete(enquiries).where(eq(enquiries.id, rowId(id)));
   return Response.json({ ok: true });
 }

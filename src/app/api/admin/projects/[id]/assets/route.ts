@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { projectAssets, projects } from "@/db/schema";
 import { isAdmin, unauthorized } from "@/lib/auth";
+import { rowId } from "@/lib/ids";
 import { checkUpload, safeFilename } from "@/lib/uploads";
 import { eq, sql } from "drizzle-orm";
 
@@ -15,7 +16,7 @@ export async function POST(
 ) {
   if (!(await isAdmin())) return unauthorized();
   const { id } = await params;
-  const projectId = Number(id);
+  const projectId = rowId(id);
 
   const [project] = await db
     .select({ id: projects.id })

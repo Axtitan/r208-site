@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { api } from "@/lib/admin-api";
 
 type Row = {
   id: number;
@@ -21,9 +22,9 @@ export default function ProjectList() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin/projects");
-    if (res.ok) setRows(await res.json());
-    else setError("Failed to load projects.");
+    const res = await api("/api/admin/projects");
+    if (res.ok) setRows(res.data);
+    else setError(res.error);
   }, []);
 
   useEffect(() => {
@@ -32,16 +33,12 @@ export default function ProjectList() {
 
   async function createProject() {
     setCreating(true);
-    const res = await fetch("/api/admin/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Untitled project" }),
-    });
+    setError("");
+    const res = await api("/api/admin/projects", "POST", { name: "Untitled project" });
+    // The button stays off while the new page opens, so a second click can't make a second project.
+    if (res.ok) return window.location.assign(`/admin/projects/${res.data.id}`);
     setCreating(false);
-    if (res.ok) {
-      const row = await res.json();
-      window.location.href = `/admin/projects/${row.id}`;
-    }
+    setError(res.error);
   }
 
   async function move(idx: number, dir: -1 | 1) {
@@ -51,26 +48,22 @@ export default function ProjectList() {
     if (j < 0 || j >= next.length) return;
     [next[idx], next[j]] = [next[j], next[idx]];
     setRows(next);
-    await fetch("/api/admin/projects", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: next.map((r) => r.id) }),
-    });
+    const res = await api("/api/admin/projects", "PATCH", { ids: next.map((r) => r.id) });
+    setError(res.ok ? "" : res.error);
+    if (!res.ok) setRows(rows);
   }
 
   async function toggle(row: Row, field: "published" | "featured") {
-    const res = await fetch(`/api/admin/projects/${row.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: !row[field] }),
-    });
+    const res = await api(`/api/admin/projects/${row.id}`, "PUT", { [field]: !row[field] });
+    setError(res.ok ? "" : res.error);
     if (res.ok) load();
   }
 
   async function remove(row: Row) {
     if (!confirm(`Delete "${row.name}"? This also deletes its uploaded images and files.`)) return;
-    await fetch(`/api/admin/projects/${row.id}`, { method: "DELETE" });
-    load();
+    const res = await api(`/api/admin/projects/${row.id}`, "DELETE");
+    setError(res.ok ? "" : res.error);
+    if (res.ok) load();
   }
 
   return (
@@ -92,7 +85,7 @@ export default function ProjectList() {
         </button>
       </div>
 
-      {error && <p className="text-bad">{error}</p>}
+      {error && <p role="alert" className="mb-4 text-bad">{error}</p>}
       {!rows && !error && <p className="text-mute">Loading…</p>}
 
       {rows && (
@@ -135,7 +128,7 @@ export default function ProjectList() {
                   {row.name}
                 </Link>
                 <p className="truncate text-xs text-mute">
-                  /project-{row.slug}.html · {row.catLabel || "no category"} · {row.year}
+                  /project-{row.slug} · {row.catLabel || "no category"} · {row.year}
                 </p>
               </div>
               <button
@@ -154,7 +147,7 @@ export default function ProjectList() {
                 {row.published ? "Published" : "Draft"}
               </button>
               <a
-                href={`/project-${row.slug}.html`}
+                href={`/project-${row.slug}`}
                 target="_blank"
                 className="cap"
               >

@@ -2,9 +2,11 @@
 <html lang="en"><head><meta charset="utf-8"><title>The Room in 3D | R208</title><meta name="claude:search" content="The 3D part of the R208 site's Room page: Room 208 with the team in it. Click people and things, or play a game with someone.">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <script>
-/* This page lives inside room.html, which has the bar, the menu, the theme and the key sounds. The two talk in short messages. */
+/* The models are fetched and unpacked in the background from the very first moment. */
+window.R208_KIT=new Promise(function(y){try{var w=new Worker('room/js/room-kit-worker.js',{type:'module'});w.onmessage=function(e){y(e.data);w.terminate()};w.onerror=function(){y(null)}}catch(e){y(null)}});
+/* This page lives inside the Room page, which has the bar, the menu, the theme and the key sounds. The two talk in short messages. */
 (function(){var d=document.documentElement,t,U=window.R208_UP=function(m){if(parent!==window)parent.postMessage({r208room:m},'*')};
-if(parent===window){location.replace('room.html');return}
+if(parent===window){location.replace('/room');return}
 try{t=localStorage.getItem('r208-theme')}catch(e){}d.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
 addEventListener('message',function(e){if(e.source===parent&&e.data&&/^(light|dark)$/.test(e.data.r208theme))d.dataset.theme=e.data.r208theme});
 var key=function(e){return e.target.closest&&e.target.closest('button:not(.bcell):not(.wtile),.btn,.links a')},at=null;
@@ -13,7 +15,10 @@ addEventListener('pointerup',function(){if(at)U({up:1});at=null},true);
 addEventListener('click',function(e){if(e.pointerType!=='mouse'&&key(e))U({tap:1});var a=e.target.closest&&e.target.closest('a[data-go]');if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();U({go:a.dataset.go})}});
 addEventListener('error',function(e){if(e.message)U({ready:1})});U({hello:1})})();
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@300;400;500;700;800&display=swap"><link rel="stylesheet" href="room/room.css"><link rel="modulepreload" href="room/vendor/three-0.160/three.module.min.js"><link rel="modulepreload" href="room/js/room-208.js"><link rel="modulepreload" href="room/js/room-kit.js"><link rel="modulepreload" href="room/js/room-skin.js"><link rel="modulepreload" href="room/js/figure-crew.js"></head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@300;400;500;700;800&display=swap"><link rel="stylesheet" href="room/room.css">
+<!-- everything the Room starts with, named here so it is all asked for at once instead of being found file by file (tests/unit keeps the list complete) -->
+<link rel="modulepreload" href="room/js/room-208.js"><link rel="modulepreload" href="room/js/room-skin.js"><link rel="modulepreload" href="room/vendor/three-0.160/three.module.min.js"><link rel="modulepreload" href="room/vendor/three-0.160/OrbitControls.js"><link rel="modulepreload" href="room/vendor/three-0.160/RoundedBoxGeometry.js"><link rel="modulepreload" href="room/vendor/three-0.160/BufferGeometryUtils.js"><link rel="modulepreload" href="room/js/figure-crew.js"><link rel="modulepreload" href="room/js/room-mode-chess.js"><link rel="modulepreload" href="room/js/room-chess.js"><link rel="modulepreload" href="room/js/room-mode-cube.js"><link rel="modulepreload" href="room/js/room-mode-plant.js"><link rel="modulepreload" href="room/js/room-mode-run.js"><link rel="modulepreload" href="room/js/room-mode-beat.js"><link rel="modulepreload" href="room/js/room-mode-words.js"><link rel="modulepreload" href="room/js/room-words.js"><link rel="modulepreload" href="room/js/room-spectate.js"><link rel="modulepreload" href="room/js/room-bubbles.js"><link rel="modulepreload" href="room/js/room-visits.js"><link rel="modulepreload" href="room/js/room-kitchen.js"><link rel="modulepreload" href="room/js/room-extras.js"><link rel="modulepreload" href="room/js/room-kit.js"><link rel="modulepreload" href="room/js/room-kit-decode.js"><link rel="modulepreload" href="room/js/room-shadows.js"><link rel="modulepreload" href="room/js/room-pace.js"><link rel="preload" as="fetch" crossorigin href="room/models/room-day.webp"><link rel="preload" as="fetch" crossorigin href="room/models/room-night.webp">
+</head>
 <body><div id="stage" aria-hidden="true"></div>
 <div class="top" aria-hidden="true"><i></i></div>
 <nav class="zones" id="zones" aria-label="Go to a spot in the room">

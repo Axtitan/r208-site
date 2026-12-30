@@ -1,17 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { api } from "@/lib/admin-api";
 
 export default function LogoutButton() {
   const router = useRouter();
 
   async function signOut(everywhere: boolean) {
     if (everywhere && !confirm("Sign out on every device, including this one?")) return;
-    await fetch("/api/admin/logout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ everywhere }),
-    });
+    const res = await api("/api/admin/logout", "POST", { everywhere });
+    if (!res.ok) return alert(res.error);
     router.refresh();
   }
 

@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { projects } from "@/db/schema";
 import { isAdmin, unauthorized } from "@/lib/auth";
+import { idList } from "@/lib/ids";
 import { ensureSeeded } from "@/lib/site-data";
 import { asc, eq, sql } from "drizzle-orm";
 
@@ -39,8 +40,8 @@ function slugify(s: string): string {
 
 export async function POST(req: Request) {
   if (!(await isAdmin())) return unauthorized();
-  const body = (await req.json().catch(() => ({}))) as { name?: string };
-  const name = (body.name || "Untitled project").trim() || "Untitled project";
+  const body = (await req.json().catch(() => ({}))) as { name?: unknown };
+  const name = (typeof body?.name === "string" ? body.name.trim().slice(0, 160) : "") || "Untitled project";
 
   let base = slugify(name);
   let slug = base;
@@ -81,16 +82,11 @@ export async function POST(req: Request) {
 /* PATCH: reorder — body { ids: number[] } in the desired order */
 export async function PATCH(req: Request) {
   if (!(await isAdmin())) return unauthorized();
-  const body = (await req.json().catch(() => ({}))) as { ids?: number[] };
-  if (!Array.isArray(body.ids)) {
-    return Response.json({ error: "ids array required" }, { status: 400 });
-  }
-  let order = 0;
-  for (const id of body.ids) {
-    await db
-      .update(projects)
-      .set({ sortOrder: order++, updatedAt: new Date() })
-      .where(eq(projects.id, Number(id)));
-  }
+  const body = (await req.json().catch(() => ({}))) as { ids?: unknown };
+  const ids = idList(body?.ids);
+  if (!ids) return Response.json({ error: "ids array required" }, { status: 400 });
+  await db.transaction(async (tx) => {
+    for (const [i, id] of ids.entries()) await tx.update(projects).set({ sortOrder: i }).where(eq(projects.id, id));
+  });
   return Response.json({ ok: true });
 }

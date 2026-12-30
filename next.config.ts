@@ -39,12 +39,27 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  // Pictures are already the right size. This also closes /_next/image, which anyone could otherwise keep busy at our cost.
+  images: { unoptimized: true },
   async redirects() {
     return [
       { source: "/index.html", destination: "/", permanent: true },
-      { source: "/room-208.html", destination: "/room.html", permanent: true },
-      { source: "/p/:slug", destination: "/project-:slug.html", permanent: true },
+      { source: "/room-208.html", destination: "/room", permanent: true },
+      { source: "/p/:slug", destination: "/project-:slug", permanent: true },
     ];
+  },
+
+  /* App previews: /try/<name> in a phone frame, /open/<name> by itself. */
+  async rewrites() {
+    return {
+      beforeFiles: [
+        { source: "/try/:name([a-z0-9-]+)", destination: "/previews/phone.html" },
+        { source: "/open/:name([a-z0-9-]+)", destination: "/previews/:name/index.html" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 
   async headers() {
@@ -70,11 +85,11 @@ const nextConfig: NextConfig = {
             },
           ]
         : []),
-      {
+      ...["/previews/:path*", "/try/:path*", "/open/:path*"].map((source) => ({
         // App previews (static builds in public/previews) are the one thing
         // our own pages may frame. Listed after the site-wide rules so these
         // values win. WebAssembly is allowed here only (Flutter's renderer).
-        source: "/previews/:path*",
+        source,
         headers: [
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Robots-Tag", value: "noindex" },
@@ -99,7 +114,7 @@ const nextConfig: NextConfig = {
               ]
             : []),
         ],
-      },
+      })),
       {
         // The admin panel and its API must never appear in search results.
         source: "/admin/:path*",
@@ -119,7 +134,7 @@ const nextConfig: NextConfig = {
         ],
       },
       // Pictures and models: kept for a day, then checked again in the background.
-      ...["/site/:path*", "/room/:path*", "/assets/projects/:path*"].map((source) => ({
+      ...["/site/:path+", "/room/:path+", "/assets/projects/:path+"].map((source) => ({
         source,
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
       })),

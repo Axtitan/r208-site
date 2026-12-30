@@ -3,7 +3,7 @@ import { caps } from './room-skin.js';
 import * as THREE from '../vendor/three-0.160/three.module.min.js';
 import { OrbitControls } from '../vendor/three-0.160/OrbitControls.js';
 import { RoundedBoxGeometry } from '../vendor/three-0.160/RoundedBoxGeometry.js';
-import { mergeVertices, mergeGeometries } from '../vendor/three-0.160/BufferGeometryUtils.js';
+import { mergeGeometries } from '../vendor/three-0.160/BufferGeometryUtils.js';
 import { buildMember, CREW } from './figure-crew.js';
 import { createChess } from './room-mode-chess.js';
 import { createCube } from './room-mode-cube.js';
@@ -16,10 +16,15 @@ import { createBubbles } from './room-bubbles.js';
 import { createVisits } from './room-visits.js';
 import { createKitchen } from './room-kitchen.js';
 import { createPhoto, createSketch } from './room-extras.js';
-import { RoomMaterial, light, loadKit } from './room-kit.js';
+import { RoomMaterial, light, loadKit, picture } from './room-kit.js';
+import { weld } from './room-kit-decode.js';
+import { createShadows } from './room-shadows.js';
+import { createPace } from './room-pace.js';
 
-// canvas textures use the brand fonts, so wait for them (briefly) before drawing
-await Promise.race([
+const pace = createPace();
+
+// canvas textures use the brand fonts, so wait for them (briefly) before drawing. The models and pictures come in meanwhile
+const fonts = Promise.race([
   Promise.all(['700 49px Unbounded','600 20px Manrope','600 12px Manrope'].map(f=>document.fonts.load(f))),
   new Promise(r=>setTimeout(r,1800))
 ]).catch(()=>{});
@@ -40,7 +45,7 @@ const PEOPLE = [
     off:'Writes poetry, watches anime, and never says no to a board game or a gaming session.',
     says:'almost… one more turn',
     links:[ ['LinkedIn','https://www.linkedin.com/in/michael-agyo-09014638b'], ['Instagram','https://www.instagram.com/michaelagyo7'],
-            ['GitHub','https://github.com/MikeTheExpert'], ['Blood Donor App', SITE + 'project-blood-donor-app.html'] ] },
+            ['GitHub','https://github.com/MikeTheExpert'], ['Blood Donor App', SITE + 'project-blood-donor-app'] ] },
   { id:'producer', name:'Wright', full:'Favour Wright Dickson', role:'Product Designer · Web Designer',
     where:'Edge of the bottom bunk, headphones on, building an Afrobeats loop in FL Studio.',
     body:'Designs and builds digital products, from UI and UX in Figma and Adobe XD to WordPress websites. Computer Engineering graduate of FUT Minna, NYSC at NCAIR Abuja, six NITDA certifications.',
@@ -67,7 +72,7 @@ const PEOPLE = [
     off:'Drawing and sketching, manga and comics, basketball, video games, and testing free AI tools.',
     says:'hold still, I’m drawing you',
     links:[ ['LinkedIn','https://www.linkedin.com/in/princewill-okereke-341261145/'], ['X','https://x.com/DarkSummer44'], ['Instagram','https://www.instagram.com/dark_summer_vice/'],
-            ['GitHub','https://github.com/CrimsonKarma44'], ['Portfolio','https://will-dev-gamma.vercel.app'], ['Stealth Assist', SITE + 'project-stealth-assist.html'] ] },
+            ['GitHub','https://github.com/CrimsonKarma44'], ['Portfolio','https://will-dev-gamma.vercel.app'], ['Stealth Assist', SITE + 'project-stealth-assist'] ] },
   { id:'scroller', name:'Gbolahan', full:'Gbolahan Adeola', role:'Penetration Tester',
     where:'Bottom bunk, phone up, doomscrolling new CVEs. It counts as research.',
     body:'Two years of testing web APIs and Android apps for security weaknesses. Known for finding authentication, authorization and data exposure flaws, and for clear reports that help developers fix them fast.',
@@ -99,6 +104,8 @@ const PEOPLE = [
     says:'five more minutes…' },
 ];
 const P = id => PEOPLE.find(p=>p.id === id);
+// a moment for the page: the keyboard outside keeps its rhythm while the room is being built
+const breathe = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
 
 /* ---------- setup ---------- */
 const LIME = 0xff7a59;
@@ -116,7 +123,7 @@ try {
   $('loader').querySelector('span').textContent = 'This device can’t show the Room in 3D.'; R208_UP({ ready:1 });
   throw e;
 }
-// phones and tablets: fewer pixels and cheaper shadows; quality() lowers it further if frames run slow
+// phones and tablets: fewer pixels and cheaper shadows; room-pace.js lowers it further if frames run slow
 const LITE = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
 let pixelRatio = Math.min(devicePixelRatio, LITE ? 1.5 : 2);
 renderer.debug.checkShaderErrors = false;
@@ -167,7 +174,7 @@ const KEYS = new THREE.MeshLambertMaterial();
 const mat = (color, o={}, kit) => { const r = {}; for (const k in o) if (k in KEYS) r[k] = o[k]; return new RoomMaterial({ color, ...r }, kit); };
 // the furniture and props are models from Blender (scripts/room-kit); kit('name', x, y, z, yaw) puts one in the room
 let KIT;
-try { KIT = await loadKit('room/models/', { rand:rng(31), LITE }); }
+try { [KIT] = await Promise.all([loadKit('room/models/', { rand:rng(31), LITE }), fonts]); }
 catch (e) { $('loader').querySelector('span').textContent = 'The Room did not load. Refresh the page to try again.'; R208_UP({ ready:1 }); throw e; }
 const kit = (name, x=0, y=0, z=0, yaw=0, o) => { const g = KIT.get(name, o); g.position.set(x, y, z); g.rotation.y = yaw; room.add(g); return g; };
 const glow = (color) => new THREE.MeshBasicMaterial({ color, toneMapped:false });
@@ -179,10 +186,12 @@ function cyl(rt,rb,h,m,seg=20){ const o = new THREE.Mesh(new THREE.CylinderGeome
 function sph(r,m,ws=16,hs=12){ const o = new THREE.Mesh(new THREE.SphereGeometry(r,ws,hs), m); o.castShadow=true; o.receiveShadow=true; return o; }
 function at(o,x,y,z){ o.position.set(x,y,z); return o; }
 function add(parent, ...objs){ objs.forEach(o=>parent.add(o)); return parent; }
-function canvasTex(w,h,draw){
+// live: a small one that is redrawn all the time. It is drawn by the processor, because handing it over from the graphics card and back takes far longer
+function canvasTex(w,h,draw,live){
   const c = document.createElement('canvas'); c.width=w; c.height=h;
-  const g = c.getContext('2d'); draw && draw(g,w,h);
+  const g = c.getContext('2d', live ? { willReadFrequently:true } : undefined); draw && draw(g,w,h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (live){ t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
   return { tex:t, canvas:c, ctx:g };
 }
 function textSprite(text, { color='#f5f6f7', bg=null, size=.32, font='700 64px Unbounded, sans-serif' } = {}){
@@ -295,7 +304,9 @@ const frontG = new THREE.Group(); frontG.rotation.y = Math.PI; frontG.position.z
 frontG.add(KIT.get('winS')); panes(FW, frontG);
 // the view out: the hostel block across the way at the back, the compound and its water tank at the front. It fades from day to night with the room
 bake(shellG);
-const loadView = n => { const x = new THREE.TextureLoader().load('room/models/out-' + n + '.webp'); x.colorSpace = THREE.SRGBColorSpace; return x; };
+// (the view for this time of day comes with the room; the other one follows once the room is open)
+const views = [], loadView = n => { const x = new THREE.Texture(), late = n.endsWith('night') !== (document.documentElement.dataset.theme === 'dark'); x.colorSpace = THREE.SRGBColorSpace; x.flipY = false;
+  const get = () => picture('room/models/out-' + n + '.webp', true).then(b => { x.image = b; x.flipY = !(b instanceof ImageBitmap); x.needsUpdate = true; }).catch(() => {}); views.push({ late, get, got:late ? null : get() }); return x; };
 function view(name, x, parent){
   const m = new THREE.MeshBasicMaterial({ map:loadView(name + '-day'), toneMapped:false, stencilWrite:true, stencilRef:1, stencilFunc:THREE.EqualStencilFunc }), n = { value:loadView(name + '-night') };
   m.onBeforeCompile = sh => { sh.uniforms.map2 = n; sh.uniforms.uNight = light.night;
@@ -323,7 +334,6 @@ Object.assign(sun.shadow.camera, { left:-4.6, right:4.6, top:4.2, bottom:-4.2, n
 sun.shadow.bias = -.0006; sun.shadow.normalBias = .02; scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight(0xf6f8fb, 0x8a919b, 1.45); scene.add(hemi);
 const fill = new THREE.DirectionalLight(0xfdf3ea, .75); fill.position.set(6,5,7); scene.add(fill);
-const moon = sun;                                   // quality() drops this shadow first if frames run slow
 { // the roof and the right wall keep the sun out even while they're hidden from the camera
   const gm = new THREE.MeshBasicMaterial({ colorWrite:false, depthWrite:false }); for (const m of [at(new THREE.Mesh(new THREE.BoxGeometry(W+.24,.06,DL+.24), gm), 0,H+.08,ZC), at(new THREE.Mesh(new THREE.BoxGeometry(.06,H,DL+.24), gm), W/2+.1,H/2,ZC)]){ m.castShadow = true; m.raycast = () => {}; m.userData.shade = true; scene.add(m); } }
 const ceiling = new THREE.PointLight(0xf2f6ff, 0, 0, 2); ceiling.position.set(.6,2.12,-.7); scene.add(ceiling);
@@ -372,20 +382,20 @@ function makeLaptop(screenTex){
 }
 
 // game on the gaming laptop
-const game = canvasTex(256,160);
+const game = canvasTex(256,160,null,true);
 const gLaptop = makeLaptop(game.tex);
 const gf = new THREE.Vector3(Math.sin(GAMER.yaw),0,Math.cos(GAMER.yaw));
 gLaptop.position.set(GAMER.x + gf.x*.78, .625, GAMER.z + gf.z*.78);
 gLaptop.rotation.y = GAMER.yaw + Math.PI; room.add(gLaptop);
-const gameLight = new THREE.PointLight(0xffc4b0, 1.4, 2.2, 2);
-gameLight.position.copy(gLaptop.position).add(new THREE.Vector3(-gf.x*.25,.22,-gf.z*.25)); room.add(gameLight);
+const gameLight = new THREE.PointLight(0xffc4b0, 1.4, 2.2, 2);   // (phones do without the glow of the little screens: every lamp makes every surface slower to draw)
+gameLight.position.copy(gLaptop.position).add(new THREE.Vector3(-gf.x*.25,.22,-gf.z*.25)); if (!LITE) room.add(gameLight);
 
 // mini fridge under the right window (clickable, opens): shelves, cans and last night's leftovers inside
 const fridge = kit('fridge', 1.33, 0, -2.31);
 const fDoor = new THREE.Group(); fDoor.position.set(.23,0,.235); fridge.add(fDoor); fDoor.add(KIT.get('fridgeDoor'));
 const sticker = canvasTex(128,128,(g,w,h)=>{ g.fillStyle='#1f2933'; g.fillRect(0,0,w,h); caps(g, 21, 17, 86, '8'); });
 { const s = at(new THREE.Mesh(new THREE.PlaneGeometry(.1,.1), mat(0xffffff,{ map:sticker.tex })), -.18,.45,.0495); s.rotation.z = .06; s.userData.noInk = true; fDoor.add(s); }
-const fridgeLight = new THREE.PointLight(0xe6f2ff, 0, 1.6, 2); fridgeLight.position.set(0,.42,.16); fridge.add(fridgeLight);
+const fridgeLight = new THREE.PointLight(0xe6f2ff, 0, 1.6, 2); fridgeLight.position.set(0,.42,.16); if (!LITE) fridge.add(fridgeLight);
 let fridgeOpen = false, fridgeAngle = 0;
 
 // door with room number
@@ -506,10 +516,10 @@ const pizza = kit('pizza', .42, .008, .78, .5);
 
 // the movie desk by the right edge: a study desk turned side-on, laptop mid-film, Will's beanbag in front
 const crate = kit('crate', 2.27, 0, .45, Math.PI/2);
-const movie = canvasTex(256,160);
+const movie = canvasTex(256,160,null,true);
 const mLaptop = makeLaptop(movie.tex); mLaptop.position.set(2.25,.6,.7); mLaptop.rotation.y = -.75; room.add(mLaptop);
 const beanbag = kit('beanbag', 1.95, 0, 1.5);
-const movieLight = new THREE.PointLight(0xa9bfe0, .5, 2.0, 2); movieLight.position.set(2.05,.82,.86); room.add(movieLight);   // steady: a colour that cycled lit the walls in waves
+const movieLight = new THREE.PointLight(0xa9bfe0, .5, 2.0, 2); movieLight.position.set(2.05,.82,.86); if (!LITE) room.add(movieLight);   // steady: a colour that cycled lit the walls in waves
 const bowl = kit('popcorn', 1.45, 0, 1.25); kit('bag', .78, 0, -.62, -.5);
 
 // the corner by the front window: a big pot plant, a shoe rack, Dewan's football
@@ -543,8 +553,8 @@ for (const [s,S] of [[1,'L'],[-1,'R']]) HITS.push(['thigh'+S,[0,-.2,0],[.17,.42,
   ['upper_arm'+S,[s*.03,-.13,0],[.11,.3,.11]], ['forearm'+S,[s*.025,-.11,0],[.09,.25,.09]], ['hand'+S,[s*.01,-.06,0],[.06,.13,.08]]);
 function crewFig(id, x, y, z, yaw, clip){
   const t = buildMember(id), root = new THREE.Group(); root.add(t.root); t.root.scale.setScalar(.76);
-  t.root.traverse(o=>{ if (o.isMesh){ if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.castShadow = o.castShadow && (o.material.side !== THREE.BackSide || !!o.userData.castInk) && (o.isSkinnedMesh || o.geometry.boundingSphere.radius > .035); o.frustumCulled = false; o.userData.noPick = true; } });
-  for (const [b, p, s] of HITS){ const m = new THREE.Mesh(hitGeo, hitMat); m.position.set(...p); m.scale.set(...s); t.bones[b].add(m); }
+  t.root.traverse(o=>{ if (o.isMesh){ if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.castShadow = o.castShadow && (o.material.side !== THREE.BackSide || !!o.userData.castInk) && (o.isSkinnedMesh || o.geometry.boundingSphere.radius > .035); o.userData.noPick = true; } });
+  for (const [b, p, s] of HITS){ const m = new THREE.Mesh(hitGeo, hitMat); m.position.set(...p); m.scale.set(...s); m.updateMatrix(); m.matrixAutoUpdate = false; t.bones[b].add(m); }
   root.position.set(x, y, z); root.rotation.y = yaw; room.add(root);
   if (clip) t.act[clip].play();
   t.mixer.update(0);
@@ -558,6 +568,13 @@ function makePad(){ const pad = new THREE.Group(), padM = mat(0x1f2933,{ roughne
   pad.add(at(box(.2,.05,.1,padM,.02), 0,0,0), at(box(.07,.05,.11,padM,.025), -.09,-.015,-.02), at(box(.07,.05,.11,padM,.025), .09,-.015,-.02));
   pad.add(at(sph(.012,glow(LIME)), .05,.03,.01), at(sph(.012,glow(0x8fa9c6)), .07,.03,-.01)); return pad; }
 // Joseph: in the gaming chair at the desk, the pad in both hands, eyes on the laptop
+// the graphics card is told now how the room is drawn, and works that out while the crew are being built. It has to know how many lights there will be, so the phone's is there already
+// (the phone's light hangs in the room, not on the phone: a lamp that goes away with something hidden has every surface worked out again, and that stops the picture)
+const phoneLight = new THREE.PointLight(0xcfe4ff, .7, 1.1, 2), shadows = createShadows({ renderer, scene, camera, light:sun, walls:new Set(Object.values(WALL)) });
+if (!LITE) room.add(phoneLight);
+const prepare = o => { renderer.compile(o, camera, o === scene ? null : scene); if (o === scene) shadows.prepare(); };
+prepare(scene);
+await breathe();
 {
   const f = crewFig('joseph', GAMER.x, 0, GAMER.z, GAMER.yaw, 'Game'); figs.gamer = f; f.t.hand('L', 'grip'); f.t.hand('R', 'grip');
   const pad = makePad(); f.pad = pad;
@@ -565,19 +582,22 @@ function makePad(){ const pad = new THREE.Group(), padM = mat(0x1f2933,{ roughne
   f.gg = makeTag('GG');
 }
 // The Sleeper: flat out on the top bunk, eyes shut
+prepare(figs.gamer.root);
+await breathe();
 {
   const f = crewFig('sleeper', bunkA.position.x, BUNK.upperTop, bunkA.position.z - .15, 0, 'Sleep'); figs.sleeper = f; f.t.eyes(1); f.t.hand('L', 'relax'); f.t.hand('R', 'relax');
   f.zzz = [0,1,2].map(i=>{ const s = textSprite('z', { color:'#f5f6f7', size:.16, font:'700 73px Unbounded, sans-serif' }); room.add(s); return s; });
 }
 
 // Gbolahan: lying back on the bottom bunk, one knee up, scrolling a phone
+await breathe();
 {
   const f = crewFig('adeola', bunkB.position.x + .02, BUNK.lowerTop, bunkB.position.z - .42, .25, 'Scroll'); figs.scroller = f; f.t.hand('R', 'grip');
-  const phoneT = canvasTex(72,128); f.phoneT = phoneT;
+  const phoneT = canvasTex(72,128,null,true); f.phoneT = phoneT;
   const phone = new THREE.Group(); f.phone = phone;
   phone.add(at(box(.09,.16,.012,mat(0x111111,{ roughness:.3 }),.012), 0,0,-.007));
   phone.add(at(new THREE.Mesh(new THREE.PlaneGeometry(.078,.142), new THREE.MeshBasicMaterial({ map:phoneT.tex, toneMapped:false })), 0,0,.0005));
-  f.phoneLight = new THREE.PointLight(0xcfe4ff, .7, 1.1, 2); f.phoneLight.position.set(0,0,.12); phone.add(f.phoneLight);
+  f.phoneLight = phoneLight;
   phone.scale.setScalar(.82); f.t.anchor('handR', f.t.props.phone.p, phone, f.t.props.phone.q);
   f.lol = makeTag('lol', { bg:'#f5f6f7' });
 }
@@ -637,6 +657,7 @@ function cubeTurn(cb, dt){
   cb.move = null; cb.wait = (.14 + rand()*.35)*(cb.pace || 1);
   if (m.undo && !cb.queue.length){ cb.solved = clockT; cb.wait = 2.6; }
 }
+await breathe();
 {
   const f = crewFig('agyo', PACE.a.x, 0, PACE.a.z, 0); figs.pacer = f; f.t.hand('L', 'grip'); f.t.hand('R', 'grip');
   f.t.act.CubeIdle.play(); f.t.act.CubeWalk.play(); f.t.act.CubeStep.play(); f.t.act.CubeStep.setEffectiveWeight(0); f.t.act.CubeIdle.setEffectiveWeight(0); f.t.act.Idle.play(); f.t.act.Idle.setEffectiveWeight(0); f.hand = 0;
@@ -649,7 +670,8 @@ function cubeTurn(cb, dt){
   f.solvedTag = makeTag('Solved!');
 }
 // Wright: on the edge of bunk A's bottom bed, laptop on the knees, headphones on, making a beat
-const beatT = canvasTex(256,160);
+const beatT = canvasTex(256,160,null,true);
+await breathe();
 {
   const f = crewFig('wright', bunkA.position.x + BUNK.Wd/2 - .2, 0, bunkA.position.z - .1, Math.PI/2, 'Laptop'); figs.producer = f; f.t.hand('L', 'type'); f.t.hand('R', 'type');
   const lap = makeLaptop(beatT.tex); lap.scale.setScalar(.8); f.t.anchor('hips', f.t.props.laptop.p, lap, f.t.props.laptop.q); f.lap = lap;
@@ -682,6 +704,7 @@ const plantG = new THREE.Group(); plantG.position.copy(GARD.plant); room.add(pla
   for (let i=0;i<9;i++) leaves.add(plantG.stem(.13 + (i%3)*.075, i*2.4, -.28 - (i%3)*.13, .85 + (i%4)*.1));
   const sprout = at(KIT.get('leaf'), 0,.3,0); sprout.scale.setScalar(.4); leaves.add(sprout); plantG.sprout = sprout;
 }
+await breathe();
 {
   const f = crewFig('joshua', GARD.x, 0, GARD.z, Math.atan2(GARD.plant.x - GARD.x, GARD.plant.z - GARD.z), 'Idle'); figs.gardener = f; f.t.hand('R', 'grip');
   const can = new THREE.Group(); can.add(KIT.get('wateringcan')); const rose = at(new THREE.Object3D(), 0,.079,.233); can.add(rose);
@@ -693,11 +716,12 @@ const plantG = new THREE.Group(); plantG.position.copy(GARD.plant); room.add(pla
 }
 // Will: sunk into the beanbag, sketching
 const ART = { yaw:.5 };
+await breathe();
 {
   const f = crewFig('will', beanbag.position.x - Math.sin(ART.yaw)*.12, 0, beanbag.position.z - Math.cos(ART.yaw)*.12, ART.yaw, 'Sketch'); figs.artist = f; f.t.hand('L', 'grip'); f.t.hand('R', 'pinch');
   const book = new THREE.Group();
   book.add(at(box(.22,.012,.29,mat(0x1f2933,{ roughness:.6 }),.004), 0,0,0));
-  const pageT = canvasTex(128,168); f.pageT = pageT;
+  const pageT = canvasTex(128,168,null,true); f.pageT = pageT;
   const page = new THREE.Mesh(new THREE.PlaneGeometry(.2,.27), mat(0xffffff, { map:pageT.tex }));
   page.rotation.x = -Math.PI/2; page.rotation.z = Math.PI; page.position.y = .0065; book.add(page);
   f.t.anchor('hips', f.t.props.book.p, book, f.t.props.book.q); f.book = book;
@@ -717,13 +741,17 @@ function drawSketch(){
 // Dewan: behind the counter, cooking (the food, the tools and the arms live in room-kitchen.js)
 const dewQ = new THREE.Quaternion(), dewV = new THREE.Vector3();
 function turnTo(w, want, k){ let d = want - w.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); w.yaw += d*Math.min(1, k); return Math.abs(d); }
+await breathe();
 { const S = kitchen.STAND, f = crewFig('dewan', S.x, 0, S.z, S.yaw, 'Idle'); figs.shooter = f; f.t.hand('L', 'grip'); f.t.hand('R', 'relax'); }
 // Ebunrere: cross-legged on the floor at a chess board (the board, the set and Ebun's games live in room-mode-chess.js)
 const CHESS = { x:.55, z:1.35, yaw:.63 };
+await breathe();
 { const f = crewFig('ebunrere', CHESS.x, 0, CHESS.z, CHESS.yaw, 'Chess'); figs.chess = f; f.rw = 0; }
 // Terdoo: on the far side of the second study desk, playing words (the board, the tiles and the game live in room-mode-words.js)
+await breathe();
 { const c = chairs.find(c => c.id === 'terdoo'), f = crewFig('terdoo', c.p.x, 0, c.p.z, c.yaw, 'SitTable'); figs.terdoo = f; f.rw = 0; f.t.hand('L', 'relax'); f.t.hand('R', 'relax'); }
 // Terence: idles, and waves when clicked
+await breathe();
 {
   const f = crewFig('terence', 1.92, 0, -1.72, .1, 'Idle'); figs.founder = f; f.t.hand('R', 'open');
   const { mixer, act } = f.t;
@@ -786,6 +814,15 @@ function drawPhone(dt){
   f.phoneT.tex.needsUpdate = true;
 }
 
+// the little screens take turns, one to a picture, and the ones you can't see wait
+const SCREENS = [{ at:gLaptop, draw:dt => { if (!runCtl.busy && !figs.gamer.visit) drawGame(dt); } }, { at:mLaptop, draw:(dt, t) => drawMovie(t) }, { at:figs.scroller.head, draw:drawPhone }, { at:figs.producer.lap, draw:(dt, t) => drawBeat(t) }].map(s => ({ ...s, acc:0 }));
+const scrP = new THREE.Vector3(), scrM = new THREE.Matrix4(), scrF = new THREE.Frustum(), scrS = new THREE.Sphere(scrP, .4);
+function screensTick(dt, t){
+  scrF.setFromProjectionMatrix(scrM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); let next = null;
+  for (const s of SCREENS){ s.acc = Math.min(.2, s.acc + dt); if (s.acc < 1/30 || (next && s.acc <= next.acc)) continue; s.at.getWorldPosition(scrP); if (scrF.intersectsSphere(scrS)) next = s; }
+  if (next){ next.draw(Math.min(next.acc, .06), t); next.acc = 0; }
+}
+
 /* ---------- interaction ---------- */
 const entries = [], pickables = [];
 const hoverColor = new THREE.Color(LIME).multiplyScalar(.22);
@@ -820,7 +857,7 @@ register({ kind:'item', label:'Mini fridge', title:'The snack stash', eyebrow:'O
   action:()=>{ fridgeOpen = !fridgeOpen; } }, [fridge]);
 register({ kind:'item', label:'Room 208 poster', title:'Room 208 poster', eyebrow:'Object · wall',
   body:'Web, UI/UX, graphics, cybersecurity, 3D, video, AI automation and copywriting. All of it gets made in here.',
-  link:{ href:'./services.html', text:'See what we do' } }, [posterRoom]);
+  link:{ href:'./services', text:'See what we do' } }, [posterRoom]);
 register({ kind:'item', label:'Stove · ask what’s cooking', action:()=>kitchen.ask() }, kitchen.stove);
 register({ kind:'item', label:'Camera · take some photos', action:()=>photoCtl.start() }, [rcam.g, hitBox(.22,.18,.22,0,.02,0,rcam.g)]);
 register({ kind:'item', label:'Football', action:()=>{ kick = 1; toast(['Top corner. Nobody saw it.', 'Off the shoe rack. Still counts.', 'Not indoors. Okay, once more.'][rand()*3|0]); } }, [ball]);
@@ -1198,22 +1235,10 @@ let clockT = 0, celebrateAt = -99, lolAt = -99, nextLol = 5;
 function celebrate(){ if (clockT - celebrateAt > 3) celebrateAt = clockT; }
 const v3 = new THREE.Vector3();
 const clk = new THREE.Clock();
-let screenAcc = 0, frame = 0;
+let frame = 0;
 
-// watch the frame time once, early: if the device struggles, render fewer pixels (and on a very slow one, drop the shadow).
-// It decides one time and then leaves the picture alone; stepping it down again and again made the room shimmer and jump.
-const perf = { n:0, sum:0, skip:90, done:false };
-function quality(raw){
-  if (perf.done) return;
-  if (perf.skip > 0){ perf.skip--; return; }            // first frames include shader compiles
-  if (raw > .25 || document.hidden) return;             // tab switches, not real frames
-  perf.sum += raw; perf.n++;
-  if (perf.n < 90) return;
-  const avg = perf.sum/perf.n; perf.done = true;
-  if (avg < 1/40) return;                                // 40fps or better: leave it
-  if (pixelRatio > 1){ pixelRatio = 1; renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); }
-  if (avg > 1/24) moon.castShadow = false;
-}
+// an even rhythm the device can keep, and the sharpest picture that goes with it (room-pace.js)
+pace.start({ start:pixelRatio, ratio:r => { pixelRatio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); }, noShadows:() => shadows.hold() });
 // the hands resting further apart, clear of a board between them
 const wideQ = new THREE.Quaternion(), wideE = new THREE.Euler();
 function wideArm(f, S, k){ const s = S === 'L' ? k : -k; f.t.bones['upper_arm' + S].quaternion.premultiply(wideQ.setFromEuler(wideE.set(0, .27*s, .17*s))); }
@@ -1243,9 +1268,9 @@ function camGrip(f, hold){
   for (const [s,S] of [[1,'L'],[-1,'R']]){ rcam.cam.localToWorld(v3.set(s*.075, -.012, -.004));
     f.t.reach(S, v3, hold, rt.clone().multiplyScalar(s).addScaledVector(up, -1.2), fw.clone().addScaledVector(rt, -s*.3), rt.clone().multiplyScalar(-s)); }
 }
-function animate(){
+function animate(tick){
+  requestAnimationFrame(animate); if (!pace.due(tick)) return; const t0 = performance.now();
   const raw = clk.getDelta();
-  quality(raw);
   const dt = Math.min(raw, .05) * SPEED;
   runCtl.update(Math.min(raw, .05));   // the game runs at real speed, even with reduced motion
   beatCtl.update();
@@ -1283,7 +1308,7 @@ function animate(){
     f.t.mixer.update(dt); f.t.tick(dt);
     if (lk > 0){ b.chest.rotateZ(lk*.035*Math.sin(t*26)); b.chest.rotateX(-.06*lk); b.neck.rotateX(-.2*lk); }
     lookAt(f, camera.position, on, dt);
-    f.phoneLight.intensity = .3;
+    f.phoneLight.intensity = .3; room.worldToLocal(f.phone.localToWorld(f.phoneLight.position.set(0,0,.12)));
     showTag(f.lol, f, lk);
     if (t - lolAt < .05 && f.meme && clockT < f.meme.until) f.meme.until = Math.min(f.meme.until, t + 3);
   }
@@ -1430,8 +1455,7 @@ function animate(){
     for (let i=0;i<DUST;i++){ p[i*3+1] += dt*.03; p[i*3] += Math.sin(t*.4 + dustSeed[i])*dt*.02; if (p[i*3+1] > 2.35) p[i*3+1] = .1; }
     dustGeo.attributes.position.needsUpdate = true; }
   // screens at ~30fps
-  screenAcc += dt;
-  if (screenAcc > 1/30){ if (!runCtl.busy && !figs.gamer.visit) drawGame(screenAcc); drawMovie(t); drawPhone(screenAcc); drawBeat(t); screenAcc = 0; }
+  screensTick(dt, t);
   gameLight.intensity = .45;
 
   // camera
@@ -1456,10 +1480,9 @@ function animate(){
   wallsTick(camera.position);
   groundTick();
   // (people move slowly enough that their shadows can be drawn every other frame)
-  frame++; renderer.shadowMap.needsUpdate = frame%2 === 1 || nightK !== (isDay ? 0 : 1);
+  frame++; shadows.tick(frame, nightK !== (isDay ? 0 : 1));
   bubbles.update(clockT, dt, !modes.current && !tween && active && figs[active.id] ? active.id : null);   // last, once the camera is where it's going to be
-  sideView(); renderer.render(scene, camera);
-  requestAnimationFrame(animate);
+  sideView(); renderer.render(scene, camera); pace.took(performance.now() - t0);
 }
 
 let sideX = 0;
@@ -1546,8 +1569,8 @@ for (const f of Object.values(figs)){ f.blob = new THREE.Mesh(unitG, aoM(blobT, 
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); o.getWorldScale(ws);
     const r = o.geometry.boundingSphere.radius*Math.max(ws.x, ws.y, ws.z); if (r >= (LITE ? .12 : .035) && r < 2.4) list.push(o); });
   for (const o of list){ let g = shells.get(o.geometry);
-    if (!g){ g = new THREE.BufferGeometry(); g.setAttribute('position', o.geometry.attributes.position); if (o.geometry.index) g.setIndex(o.geometry.index);
-      g = mergeVertices(g, 1e-4); g.computeVertexNormals(); shells.set(o.geometry, g); }
+    if (!g){ const w = o.geometry.userData.ink || weld(o.geometry.attributes.position.array, o.geometry.index?.array); o.geometry.userData.ink = undefined;
+      g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(w.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(w.n, 3)); g.setIndex(new THREE.BufferAttribute(w.i, 1)); shells.set(o.geometry, g); }
     const ol = new THREE.Mesh(g, inkM); ol.raycast = () => {}; ol.userData.outline = true; ol.userData.noPick = true; o.add(ol); }
 }
 
@@ -1575,6 +1598,7 @@ function groundTick(){
     // hide anyone in the way; they come back once they've been clear for a moment
     if (blocks(f)){ if (!f.occ) setOcc(f, true); f.occUntil = clockT + .35; }
     else if (f.occ && (inGame() || clockT > f.occUntil)) setOcc(f, false);
+    { const d = f.head.getWorldPosition(fv1).distanceTo(camera.position); f.far = d > (f.far ? 2.4 : 2.8)*(LITE ? .7 : 1); f.t.distance(f.far, LITE); }
     // the shadow sits between the feet (and back under the seat when they're sitting)
     const B = f.t.bones; B.footL.getWorldPosition(fv1); B.footR.getWorldPosition(fv2); B.hips.getWorldPosition(fv3);
     const low = Math.min(fv1.y, fv2.y), k = THREE.MathUtils.clamp(1 - (low - .12)/.3, 0, 1);
@@ -1590,7 +1614,7 @@ function groundTick(){
 let cubeG = null, padG = null;
 // the walls that the sun comes past leave a shadow behind when they drop away
 for (const k of ['N','W']){ const g = ghosts[k] = new THREE.Group(), gm = new THREE.MeshBasicMaterial({ colorWrite:false, depthWrite:false }); g.visible = false; room.add(g); room.updateMatrixWorld(true);
-  WALL[k].traverse(o => { if (o.isMesh && o.castShadow && !o.userData.outline){ const m = new THREE.Mesh(o.geometry, gm); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.castShadow = true; m.raycast = () => {}; g.add(m); } }); }
+  WALL[k].traverse(o => { if (o.isMesh && o.castShadow && !o.userData.outline){ const m = new THREE.Mesh(o.geometry, gm); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.castShadow = true; m.userData.ghost = true; m.raycast = () => {}; g.add(m); } }); }
 
 const race = createCubeRace({ rand, say });
 const visits = createVisits({ THREE, inGame, race, room, figs, W, D, ZF, rand, LITE, reduce, camera, modes, turnTo, dirOf, lookAt, chairs, BUNK, GARD, CHESS, cubeTurn, boardArm, camHold, kitchen, rcam, pins, photo:photoCtl, pizza, day:()=>isDay, name:id=>P(id).name, toast,
@@ -1616,9 +1640,14 @@ spectate = createSpectate({ ...ctx, visits, race, chess:chessCtl, words:wordsCtl
     const t = top(o), key = t.uuid + o.material.uuid + Object.keys(o.geometry.attributes).join(); (still.get(key) || still.set(key, { t, list:[] }).get(key)).list.push(o); });
   for (const { t, list } of still.values()){ if (list.length < 2) continue; const inv = t.matrixWorld.clone().invert(), m4 = new THREE.Matrix4();
     const g = mergeGeometries(list.map(o => { const q = o.geometry.clone(); if (q.attributes.normal?.array instanceof Int8Array){ const s = q.attributes.normal, f = new Float32Array(s.count*3); for (let i=0;i<s.count;i++) f.set([s.getX(i), s.getY(i), s.getZ(i)], i*3); q.setAttribute('normal', new THREE.BufferAttribute(f, 3)); } return q.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld)); }));
-    const m = new THREE.Mesh(g, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = true; m.raycast = () => {}; m.userData.still = true; if (list[0].userData.outline) m.userData.outline = true; t.add(m); for (const o of list) o.visible = false; } }
+    const m = new THREE.Mesh(g, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = true; m.raycast = () => {}; m.userData.still = true; if (list[0].userData.outline) m.userData.outline = true; t.add(m); m.updateMatrix(); m.matrixAutoUpdate = false; for (const o of list){ o.visible = false; o.matrixAutoUpdate = false; } } }
+shadows.use(scene);
+// (three.js draws see-through things that have two sides twice over, and sets them up again each time. Nothing here is thick enough to need it)
+scene.traverse(o => { const m = o.material; if (m?.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; });
 
 drawGame(0); drawMovie(0); drawPhone(0); drawBeat(0);
+if (window.R208_DEV) window.R208_ROOM = { draws:{ game:()=>drawGame(.03), movie:()=>drawMovie(clockT), phone:()=>drawPhone(.03), beat:()=>drawBeat(clockT) }, THREE, renderer, scene, camera, room, figs, shadows, pace, info:()=>({ kept:shadows.kept, pace:pace.state, calls:renderer.info.render.calls, tris:renderer.info.render.triangles, programs:renderer.info.programs.length, textures:renderer.info.memory.textures, geos:renderer.info.memory.geometries }) };
+await Promise.race([Promise.all(views.map(v => v.got)), new Promise(r=>setTimeout(r, 4000))]);
 await Promise.race([renderer.compileAsync(scene, camera).catch(()=>{}), new Promise(r=>setTimeout(r, 8000))]);
 requestAnimationFrame(animate);
-requestAnimationFrame(()=>requestAnimationFrame(()=>{ $('loader').classList.add('done'); R208_UP({ ready:1 }); }));
+requestAnimationFrame(()=>requestAnimationFrame(()=>{ $('loader').classList.add('done'); R208_UP({ ready:1 }); setTimeout(()=>views.forEach(v => v.late && v.get()), 1200); }));

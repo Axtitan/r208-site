@@ -6,6 +6,8 @@ import Logo from "@/components/admin/Logo";
 
 export default function LoginGate() {
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [askCode, setAskCode] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -14,19 +16,26 @@ export default function LoginGate() {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const res = await fetch("/api/admin/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    });
-    setBusy(false);
-    if (res.ok) {
-      router.refresh();
-    } else {
+    let data: { error?: string; code?: boolean } = {};
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password, code }),
+      });
+      if (res.ok) return router.refresh();
       // Show the server's reason: wrong password, locked out, or unavailable.
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Login failed. Try again.");
+      data = await res.json().catch(() => ({}));
+    } catch {
+      data = { error: "No connection. Check your internet and try again." };
     }
+    setBusy(false);
+    if (data.code) {
+      // The first time it only asks for the code; that is not a mistake.
+      if (askCode) setError(data.error || "");
+      setAskCode(true);
+      setCode("");
+    } else setError(data.error || "Login failed. Try again.");
   }
 
   return (
@@ -39,10 +48,11 @@ export default function LoginGate() {
         <p className="mb-6 text-sm text-mute">
           Enter the admin password to edit the website.
         </p>
-        <label className="mb-2 block text-sm font-semibold">
+        <label htmlFor="password" className="mb-2 block text-sm font-semibold">
           Password
         </label>
         <input
+          id="password"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -51,17 +61,35 @@ export default function LoginGate() {
           className="mb-4 field w-full"
           placeholder="••••••••"
         />
-        {error && <p className="mb-4 text-sm text-bad">{error}</p>}
+        {askCode && (
+          <>
+            <label htmlFor="code" className="mb-2 block text-sm font-semibold">
+              6-digit code from your authenticator app
+            </label>
+            <input
+              id="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={7}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoFocus
+              className="mb-4 field w-full"
+              placeholder="123456"
+            />
+          </>
+        )}
+        {error && <p role="alert" className="mb-4 text-sm text-bad">{error}</p>}
         <button
           type="submit"
-          disabled={busy || !password}
+          disabled={busy || !password || (askCode && code.replace(/\s/g, "").length !== 6)}
           className="cap cap-go w-full"
         >
           {busy ? "Signing in…" : "Sign in"}
         </button>
         <p className="mt-4 text-xs text-mute">
-          Set via the <code className="text-mute">ADMIN_PASSWORD</code> environment variable.
-          Too many failed attempts locks this device out for 15 minutes.
+          Forgotten it? Change <code>ADMIN_PASSWORD</code> in Vercel under Settings, Environment Variables, then redeploy.
+          Five wrong tries lock this device out for 15 minutes.
         </p>
       </form>
     </div>

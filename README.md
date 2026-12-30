@@ -1,8 +1,9 @@
 # R208 Technologies — Site + CMS
 
 The R208 website with an integrated content management system. One codebase, one
-deployment, no secondary environment: the public site, the admin panel (`/admin`)
-and the API all live in the same Next.js app on Vercel.
+deployment: the public site, the admin panel (`/admin`) and the API all live in the
+same Next.js app on Vercel. What is done and what is still open is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 **Runs free:** Vercel Hobby (hosting) + Neon free tier (Postgres). $0/month.
 
@@ -12,7 +13,7 @@ and the API all live in the same Next.js app on Vercel.
 
 | Section | Admin path | Powers |
 | --- | --- | --- |
-| Projects | `/admin/projects` | Home page (up to six, featured first), projects page, every `project-*.html` page, image/file uploads |
+| Projects | `/admin/projects` | Home page (up to six, featured first), projects page, every `/project-*` page, image/file uploads |
 | Services | `/admin/services` | Name and introduction of the eight services, plus services you add (the rest of their pages is in `src/site/content.ts`) |
 | Testimonials | `/admin/testimonials` | "What clients say" on the projects page |
 | Journal | `/admin/posts` | Blog at `/journal` — Markdown body, SEO fields, drafts |
@@ -69,6 +70,9 @@ visitors never write to a real database.
    - Optional, for contact-form email alerts: `RESEND_API_KEY`,
      `CONTACT_NOTIFY_EMAIL` (and `CONTACT_FROM_EMAIL` once you verify a domain
      at resend.com)
+   - Optional: `ADMIN_TOTP_SECRET` (two-step sign-in, made in Admin → Security),
+     `STAGING_DATABASE_URL` (Preview only: previews never use the live database),
+     `SITE_ANALYTICS=1` (after switching on Web Analytics in Vercel)
 4. **Run the migration first** from your machine against the production
    `DATABASE_URL` (step 3 above) — it only adds tables, so it's safe while the
    old version is still live. Then deploy. Visit `/admin` and you're live.
@@ -103,6 +107,18 @@ visitors never write to a real database.
   Real per-user roles (author/editor/admin) are the planned upgrade for launch;
   don't share the password with anyone you wouldn't trust with delete access.
 
+## Tests
+
+| Command | What it does |
+| --- | --- |
+| `npm run lint`, `npm run typecheck`, `npm test` | The code itself, and the rules that need no server |
+| `npm run test:api` | Every endpoint of a running copy: who may do what, what is refused. **Writes, so only against this computer** |
+| `npm run test:browser` | Uses a running copy in Chrome or Edge, at desktop and phone size. `npm run test:browser -- phone "contact form"` runs one |
+| `npm run test:smoke` | A quick look that only reads; safe on the live site with `BASE_URL=https://www.r208tech.com` |
+
+GitHub runs the code, API and browser tests on every push (`.github/workflows/checks.yml`) with a database of its
+own, and takes the quick look at the live site every two hours (`live.yml`).
+
 ## Limits of the free tier
 
 - **Uploads max 4 MB** per file (Vercel Hobby request limit). Compress images
@@ -132,11 +148,13 @@ src/app/
 src/lib/                 login, rate limits, uploads, database queries, admin settings
 src/proxy.ts             blocks cross-site writes to the API
 scripts/migrate.mjs      one-command schema setup
+scripts/find-secrets.mjs  stops keys from being committed
+tests/ .github/          automatic tests, and when they run
 scripts/preview.ts       the site as plain files, to share a preview: node scripts/preview.ts <folder>
 ```
 
 The design this one replaced is kept in the tag `old-design-2026-12-30` and the branch
-`old-design`. To bring it back: `git revert` the launch commit, or point `main` at the tag.
+`old-design`. To bring it back, `git revert` the launch commit or start a branch from the tag.
 
 ## When you're ready to go official
 

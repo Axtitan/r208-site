@@ -31,7 +31,7 @@ writeFileSync(path.join(out, "work/pics.js"), "window.R208_PICS=" + JSON.stringi
 
 const files: Record<string, string> = {
   index: site.home(projects), services: site.services(), projects: site.projects(projects), about: site.about(), contact: site.contact(),
-  privacy: site.privacy(), room: site.room(), journal: site.journal(posts), "404": site.missing(),
+  privacy: site.privacy(), terms: site.terms(), status: site.status(), room: site.room(), journal: site.journal(posts), "404": site.missing(),
 };
 for (const s of SERVICES) files["service-" + s.slug] = site.service(s.slug, projects) || "";
 projects.forEach((p, i) => {

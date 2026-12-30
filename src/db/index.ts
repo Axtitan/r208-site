@@ -13,13 +13,26 @@ const globalForDb = globalThis as typeof globalThis & {
    query without DATABASE_URL still fails with a clear error at runtime. */
 function getPool(): Pool {
   if (!globalForDb.__r208Pool) {
-    const databaseUrl = process.env.DATABASE_URL;
+    // Test copies of the site (Vercel previews) never touch the live database. Without a database of their own they show
+    // the saved content and their contact form only says that it is unavailable.
+    const staging = process.env.VERCEL_ENV === "preview";
+    const databaseUrl = staging ? process.env.STAGING_DATABASE_URL : process.env.DATABASE_URL;
+    if (!databaseUrl && staging) throw new Error("This is a test copy without a database (STAGING_DATABASE_URL is not set).");
     if (!databaseUrl) {
       throw new Error(
         "DATABASE_URL is required — set it in .env locally, or in Vercel → Settings → Environment Variables for production."
       );
     }
-    globalForDb.__r208Pool = new Pool({ connectionString: databaseUrl });
+    const pool = new Pool({
+      connectionString: databaseUrl,
+      max: 5, // several copies of the site can run at once; Neon's pooler shares the rest
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 6_000,
+      query_timeout: 20_000,
+    });
+    // Neon closes idle connections when it sleeps. Without a listener that would crash the process.
+    pool.on("error", (e) => console.error("[r208] A database connection was dropped:", e.message));
+    globalForDb.__r208Pool = pool;
   }
   return globalForDb.__r208Pool;
 }

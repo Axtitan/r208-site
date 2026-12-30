@@ -1,7 +1,7 @@
 /* Room 208: the furniture and the light in the room. Both are made in Blender (scripts/room-kit): the models come in one packed file,
    and the soft light on them (daylight and night, with all its bouncing about) is worked out there too and stored with them.
    What moves or switches here is added on top: the sun through the bars, the lamps, the screens. */
-import { recolour } from './room-skin.js';
+import { decode } from './room-kit-decode.js';
 import * as THREE from '../vendor/three-0.160/three.module.min.js';
 
 // 0 by day, 1 by night, and everything between while the light changes
@@ -163,27 +163,22 @@ function rugTex(rand, small){ const S = small ? 1024 : 1536; return canvas(S, S*
   g.fillStyle = 'rgba(14,20,26,.13)'; for (let y = 0; y < h; y += 5) g.fillRect(0, y, w, 1.6); g.fillStyle = 'rgba(255,255,255,.05)'; for (let x = 0; x < w; x += 5) g.fillRect(x, 0, 1.6, h); }); }
 
 /* ---------- the packed file ---------- */
-async function bytes(url){ const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); const b = Uint8Array.from(atob((await r.json()).data), c => c.charCodeAt(0)).buffer, m = new Uint8Array(b, 0, 2);
-  return m[0] === 31 && m[1] === 139 ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; }
-const ARR = { 5120:Int8Array, 5121:Uint8Array, 5123:Uint16Array, 5125:Uint32Array, 5126:Float32Array }, N = { SCALAR:1, VEC2:2, VEC3:3, VEC4:4 };
-function image(url){ return new THREE.TextureLoader().loadAsync(url).then(t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; return t; }); }
+// pictures are unpacked off the page's own thread, so handing them to the graphics card takes no time
+export const picture = (url, flip) => fetch(url).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.blob(); }).then(b => createImageBitmap(b, { imageOrientation:flip ? 'flipY' : 'none', premultiplyAlpha:'none', colorSpaceConversion:'none' }))
+  .catch(() => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(url)); i.src = url; }));
+function image(url){ return picture(url).then(b => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }); }
 
 export async function loadKit(base, { rand, LITE }){
-  const [buf, d, n] = await Promise.all([bytes(base + 'room-kit.json'), image(base + 'room-day.webp'), image(base + 'room-night.webp')]);
-  light.lmDay.value = d; light.lmNight.value = n;
-  const dv = new DataView(buf), jl = dv.getUint32(12, true), g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))), o0 = 28 + jl; LM = g.extras.lightmap;
-  // each column is stored as steps from the value before, low bytes first and then high bytes: add them back up
-  const acc = i => { const a = g.accessors[i], v = g.bufferViews[a.bufferView], T = ARR[a.componentType], B = T.BYTES_PER_ELEMENT, s = (v.byteStride || 0)/B || N[a.type], n = a.count, src = new Uint8Array(buf, o0 + v.byteOffset, v.byteLength), out = new T(n*s);
-    for (let c = 0, p = 0; c < s; c++, p += n*B) for (let i = 0, x = 0; i < n; i++){ let z = 0; for (let k = 0; k < B; k++) z += src[p + k*n + i]*2**(8*k); x += z%2 ? -(z + 1)/2 : z/2; out[i*s + c] = x; }
-    return { a:out, s, n }; };
+  // (the page's first script has already put a worker on it; without one it is done here)
+  const models = (window.R208_KIT || Promise.resolve(null)).then(k => k && k.models ? k : decode(base + 'room-kit.bin'));
+  const [kit, d, n] = await Promise.all([models, image(base + 'room-day.webp'), image(base + 'room-night.webp')]);
+  light.lmDay.value = d; light.lmNight.value = n; LM = kit.lightmap;
   const maps = { wood:woodTex(rand), tile:tileTex(rand), rug:rugTex(rand, LITE) }, mats = new Map();
   const material = (m, kind) => { const k = m + kind; if (!mats.has(k)) mats.set(k, new RoomMaterial({ vertexColors:true, ...(maps[m] ? { map:maps[m] } : {}), ...(m === 'leaf' || m === 'cloth' || m === 'shade' ? { side:THREE.DoubleSide } : {}) }, { [kind]:true, LEAF:m === 'leaf' })); return mats.get(k); };
   const geos = {};
-  g.nodes.forEach(nd => { const { translation:t, scale:[s] } = nd; geos[nd.name] = g.meshes[nd.mesh].primitives.map(p => {
-    const geo = new THREE.BufferGeometry(), A = p.attributes, q = acc(A.POSITION), P = new Float32Array(q.n*3); for (let i = 0; i < q.n; i++) for (let k = 0; k < 3; k++) P[i*3 + k] = q.a[i*q.s + k]*s + t[k];
-    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); const put = (to, from, norm = true) => { if (A[from] !== undefined){ const x = acc(A[from]); geo.setAttribute(to, new THREE.BufferAttribute(x.a, x.s, norm)); } };
-    put('normal', 'NORMAL'); put('color', 'COLOR_0'); if (geo.attributes.color) recolour(nd.name, g.materials[p.material].name, geo.attributes.color); if (A.TEXCOORD_0 !== undefined){ const x = acc(A.TEXCOORD_0); geo.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(x.a, u => u/1024), 2)); } put('aDay', '_DAY'); put('aNight', '_NIGHT'); geo.setIndex(new THREE.BufferAttribute(acc(p.indices).a, 1));
-    return { geo, m:g.materials[p.material].name, kind:A._NIGHT !== undefined ? 'BAKED' : 'AO' }; }); });
+  for (const name in kit.models) geos[name] = kit.models[name].map(({ P, at, ix, m, ink, kind }) => {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); for (const k in at) geo.setAttribute(k, new THREE.BufferAttribute(at[k].a, at[k].s, at[k].norm)); geo.setIndex(new THREE.BufferAttribute(ix, 1));
+    if (ink) geo.userData.ink = ink; return { geo, m, kind }; });
   // a named model as a group of meshes (they share geometry, so asking twice is cheap)
   const get = (name, { cast = true, own = false } = {}) => { const G = new THREE.Group(); G.name = name; for (const { geo, m, kind } of geos[name]){ const mt = material(m, kind), o = new THREE.Mesh(geo, own ? mt.clone() : mt); o.castShadow = cast; o.receiveShadow = true; o.userData.keep = true; G.add(o); } return G; };
   return { get, maps, has:n => n in geos };

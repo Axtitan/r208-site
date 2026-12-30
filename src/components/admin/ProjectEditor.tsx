@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { api } from "@/lib/admin-api";
 
 type Section = { heading: string; body: string; bold?: boolean };
 type LinkItem = { label: string; url: string };
@@ -69,9 +70,9 @@ export default function ProjectEditor({ id }: { id: string }) {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/admin/projects/${id}`);
-    if (res.ok) setP(await res.json());
-    else setError("Project not found.");
+    const res = await api(`/api/admin/projects/${id}`);
+    if (res.ok) setP(res.data);
+    else setError(res.status === 404 ? "Project not found." : res.error);
   }, [id]);
 
   useEffect(() => {
@@ -87,20 +88,13 @@ export default function ProjectEditor({ id }: { id: string }) {
     setSaving(true);
     setError("");
     const body = { ...p, ...extra };
-    const res = await fetch(`/api/admin/projects/${p.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const res = await api(`/api/admin/projects/${p.id}`, "PUT", body);
     setSaving(false);
     if (res.ok) {
-      setP(await res.json());
+      setP(res.data);
       setSavedAt(Date.now());
       setTimeout(() => setSavedAt(null), 2500);
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Failed to save.");
-    }
+    } else setError(res.error);
   }
 
   async function upload(kind: "hero" | "image" | "file", files: FileList | null) {
@@ -111,14 +105,8 @@ export default function ProjectEditor({ id }: { id: string }) {
       const fd = new FormData();
       fd.append("file", file);
       fd.append("kind", kind);
-      const res = await fetch(`/api/admin/projects/${p.id}/assets`, {
-        method: "POST",
-        body: fd,
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || `Failed to upload ${file.name}`);
-      }
+      const res = await api(`/api/admin/projects/${p.id}/assets`, "POST", fd);
+      if (!res.ok) setError(res.status === 413 ? `${file.name} is too large. The limit is 4 MB.` : `${file.name}: ${res.error}`);
     }
     setUploading("");
     load();
@@ -127,23 +115,15 @@ export default function ProjectEditor({ id }: { id: string }) {
   async function deleteAsset(a: Asset) {
     if (!p) return;
     if (!confirm(`Remove ${a.filename}?`)) return;
-    await fetch(`/api/admin/assets/${a.id}`, { method: "DELETE" });
-    if (p.heroImageUrl === `/api/files/${a.id}`) {
-      await fetch(`/api/admin/projects/${p.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ heroImageUrl: "" }),
-      });
-    }
+    const res = await api(`/api/admin/assets/${a.id}`, "DELETE");
+    if (!res.ok) return setError(res.error);
+    if (p.heroImageUrl === `/api/files/${a.id}`) await api(`/api/admin/projects/${p.id}`, "PUT", { heroImageUrl: "" });
     load();
   }
 
   async function updateCaption(a: Asset, caption: string) {
-    await fetch(`/api/admin/assets/${a.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ caption }),
-    });
+    const res = await api(`/api/admin/assets/${a.id}`, "PATCH", { caption });
+    if (!res.ok) setError(res.error);
   }
 
   if (error && !p) {
@@ -173,7 +153,7 @@ export default function ProjectEditor({ id }: { id: string }) {
         <div className="flex items-center gap-3">
           {savedAt && <span className="text-sm text-good">Saved ✓</span>}
           {error && <span className="text-sm text-bad">{error}</span>}
-          <a href={`/project-${p.slug}.html`} target="_blank" className={btnGhost}>
+          <a href={`/project-${p.slug}`} target="_blank" className={btnGhost}>
             Preview
           </a>
           <button
@@ -200,7 +180,7 @@ export default function ProjectEditor({ id }: { id: string }) {
               <div>
                 <label className={labelCls}>URL slug</label>
                 <input className={inputCls} value={p.slug} onChange={(e) => patch({ slug: e.target.value })} />
-                <p className="mt-1 text-xs text-mute">/project-{p.slug || "…"}.html</p>
+                <p className="mt-1 text-xs text-mute">/project-{p.slug || "…"}</p>
               </div>
               <div>
                 <label className={labelCls}>Client</label>

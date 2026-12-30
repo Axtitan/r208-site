@@ -1,0 +1,71 @@
+# Runs on every push and pull request. Nothing here can reach the live site or its database:
+# the tests start a copy of the site with an empty database of their own.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: No keys or passwords in the code
+        run: node scripts/find-secrets.mjs
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Known security problems in the packages the site runs on
+        run: npm audit --omit=dev --audit-level=high
+
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: r208 }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:test@localhost:5432/r208
+      ADMIN_PASSWORD: only-for-the-automatic-tests
+      BASE_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run db:migrate
+      - name: Setting up the database twice does no harm
+        run: npm run db:migrate
+      - run: npm run build
+      - name: Start the site
+        run: |
+          npm start > site.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs "$BASE_URL/api/health" && exit 0; sleep 1; done
+          cat site.log; exit 1
+      - run: npm run test:api
+      - name: Use the site in a browser, at desktop size
+        run: npm run test:browser -- desktop
+        env: { SLOW: 4 }
+      - name: Use the site in a browser, at tablet size
+        run: npm run test:browser -- tablet
+        env: { SLOW: 4 }
+      - name: Use the site in a browser, at phone size
+        run: npm run test:browser -- phone
+        env: { SLOW: 4 }
+      - if: failure()
+        run: cat site.log

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { MIN_PASSWORD_LENGTH, adminPassword, checkPassword, createSession, sessionCookie } from "@/lib/auth";
-import { clearKey, clientIp, deleteEvents, hit, pruneEvents, rateKey } from "@/lib/rate-limit";
+import { claim, clearKey, clientIp, deleteEvents, hit, rateKey, tidy } from "@/lib/rate-limit";
+import { matchCode, totpKey } from "@/lib/totp";
 
 export const dynamic = "force-dynamic";
 
@@ -53,11 +54,30 @@ export async function POST(req: Request) {
     );
   }
 
-  const body = (await req.json().catch(() => ({}))) as { password?: unknown };
+  const totp = totpKey();
+  if (totp.state === "broken") {
+    return NextResponse.json({ error: "Server misconfigured: ADMIN_TOTP_SECRET is not a valid key." }, { status: 500 });
+  }
+
+  const body = ((await req.json().catch(() => null)) || {}) as { password?: unknown; code?: unknown };
   const password = typeof body.password === "string" ? body.password.slice(0, 1024) : "";
 
   if (!password || !checkPassword(password)) {
     return NextResponse.json({ error: "Wrong password." }, { status: 401 });
+  }
+
+  // The second step is only mentioned to somebody who knows the password. Every try counts towards the same limits.
+  if (totp.state === "on") {
+    const code = typeof body.code === "string" ? body.code.slice(0, 20) : "";
+    if (!code) {
+      return NextResponse.json({ error: "Enter the 6-digit code from your authenticator app.", code: true }, { status: 401 });
+    }
+    const step = matchCode(totp.key, code);
+    // A code works once, so one that was seen over a shoulder is no use.
+    const fresh = step > 0 && (await claim("totp", String(step), 10).then((c) => c.first, () => false));
+    if (!fresh) {
+      return NextResponse.json({ error: "That code is wrong or was already used. Wait for the next one.", code: true }, { status: 401 });
+    }
   }
 
   let session: Awaited<ReturnType<typeof createSession>>;
@@ -65,7 +85,7 @@ export async function POST(req: Request) {
     // A good login clears this IP's failures and doesn't use up the site-wide budget.
     await clearKey("login", key);
     await deleteEvents([siteWideEventId]);
-    await pruneEvents();
+    await tidy();
     session = await createSession();
   } catch {
     return NextResponse.json(

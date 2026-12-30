@@ -1,7 +1,8 @@
 import { db } from "@/db";
 import { isAdmin, unauthorized } from "@/lib/auth";
+import { idList, rowId } from "@/lib/ids";
 import { isSafeUrl } from "@/site/site";
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, ne, sql } from "drizzle-orm";
 
 /* Generic admin CRUD for simple collections (services, testimonials, posts).
    One config produces GET/POST/PATCH (list route) and GET_ONE/PUT/DELETE_ONE
@@ -104,9 +105,11 @@ export function makeCrud(cfg: CrudConfig) {
       ? [desc(table[cfg.orderByRecent]), desc(table.id)]
       : [asc(table.id)];
 
+  /* The list. Long texts are left out; the editor asks for the whole row. */
+  const { body: _body, ...listed } = getTableColumns(table) as Record<string, any>;
   async function GET() {
     if (!(await isAdmin())) return unauthorized();
-    const rows = await db.select().from(table).orderBy(...orderClause);
+    const rows = await db.select(listed).from(table).orderBy(...orderClause).limit(500);
     return Response.json(rows);
   }
 
@@ -141,16 +144,13 @@ export function makeCrud(cfg: CrudConfig) {
     if (!(await isAdmin())) return unauthorized();
     if (!cfg.reorderable)
       return Response.json({ error: "Not reorderable" }, { status: 400 });
-    const body = (await req.json().catch(() => ({}))) as { ids?: number[] };
-    if (!Array.isArray(body.ids))
-      return Response.json({ error: "ids array required" }, { status: 400 });
-    let order = 0;
-    for (const id of body.ids) {
-      await db
-        .update(table)
-        .set({ sortOrder: order++ })
-        .where(eq(table.id, Number(id)));
-    }
+    const body = (await req.json().catch(() => ({}))) as { ids?: unknown };
+    const ids = idList(body?.ids);
+    if (!ids) return Response.json({ error: "ids array required" }, { status: 400 });
+    // All or nothing: a dropped connection can't leave the list half sorted.
+    await db.transaction(async (tx) => {
+      for (const [i, id] of ids.entries()) await tx.update(table).set({ sortOrder: i }).where(eq(table.id, id));
+    });
     return Response.json({ ok: true });
   }
 
@@ -160,7 +160,7 @@ export function makeCrud(cfg: CrudConfig) {
   ) {
     if (!(await isAdmin())) return unauthorized();
     const { id } = await params;
-    const [row] = await db.select().from(table).where(eq(table.id, Number(id))).limit(1);
+    const [row] = await db.select().from(table).where(eq(table.id, rowId(id))).limit(1);
     if (!row) return Response.json({ error: "Not found" }, { status: 404 });
     return Response.json(row);
   }
@@ -171,7 +171,7 @@ export function makeCrud(cfg: CrudConfig) {
   ) {
     if (!(await isAdmin())) return unauthorized();
     const { id } = await params;
-    const rowId = Number(id);
+    const which = rowId(id);
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || typeof body !== "object")
       return Response.json({ error: "Invalid body" }, { status: 400 });
@@ -183,17 +183,17 @@ export function makeCrud(cfg: CrudConfig) {
         table,
         cfg.slug.field,
         String(update[cfg.slug.field]),
-        rowId
+        which
       );
     }
     if (cfg.nowOnPublish && update.published === true) {
-      const [current] = await db.select().from(table).where(eq(table.id, rowId)).limit(1);
+      const [current] = await db.select().from(table).where(eq(table.id, which)).limit(1);
       if (current && !current.publishedAt && update.publishedAt === undefined) {
         update.publishedAt = new Date();
       }
     }
     update.updatedAt = new Date();
-    const [row] = await db.update(table).set(update).where(eq(table.id, rowId)).returning();
+    const [row] = await db.update(table).set(update).where(eq(table.id, which)).returning();
     if (!row) return Response.json({ error: "Not found" }, { status: 404 });
     return Response.json(row);
   }
@@ -204,7 +204,7 @@ export function makeCrud(cfg: CrudConfig) {
   ) {
     if (!(await isAdmin())) return unauthorized();
     const { id } = await params;
-    await db.delete(table).where(eq(table.id, Number(id)));
+    await db.delete(table).where(eq(table.id, rowId(id)));
     return Response.json({ ok: true });
   }
 

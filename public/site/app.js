@@ -73,7 +73,7 @@ const dock=()=>{const p=VP.m?sheet.querySelector('.extra'):doc.querySelector('.b
 /* on the real site every address starts at the root and the journal has folders of its own; a preview is plain files next to each other */
 const LIVE='live'in root.dataset,AT=root.dataset.at||'',V=root.dataset.v||'',BASE=LIVE?location.origin+'/':location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,''),framed=window!==window.top,got={},
 nameOf=u=>{const p=new URL(u,BASE).pathname,j=LIVE&&p.match(/^\/journal(?:\/([^/]+))?\/?$/);if(j)return j[1]?'journal-'+j[1]:'journal';const s=p.split('/').pop().replace(/\.html$/,'');return s&&s!=='index'?s:'home'},
-fileOf=n=>LIVE?BASE+(n==='home'?'':n.startsWith('journal-')?'journal/'+n.slice(8):n==='journal'?n:n+'.html'):BASE+(n==='home'?'index':n)+'.html';
+fileOf=n=>LIVE?BASE+(n==='home'?'':n.startsWith('journal-')?'journal/'+n.slice(8):n):BASE+(n==='home'?'index':n)+'.html';
 let here=nameOf(framed&&location.hash.length>1?location.hash.slice(1)+'.html':location.href),home=null,at=$('view');
 const get=n=>got[n]||(got[n]=fetch(fileOf(n)).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(t=>new DOMParser().parseFromString(t,'text/html')).then(d=>{if(!d.getElementById('view'))throw new Error('not a page');return d})),
 script=s=>new Promise((ok,no)=>{const e=doc.createElement('script');e.src=(LIVE?AT:BASE)+s+V;e.onload=ok;e.onerror=no;doc.head.append(e)});
@@ -84,13 +84,14 @@ const show=(n,d,y)=>{places[here]=scrollY;openMenu(false);
  at=n==='home'&&home?home:doc.importNode(d.getElementById('view'),true);doc.querySelector('.foot').before(at);
  here=n;about(d||home._d);root.dataset.page=n;mark();scrollTo({top:y||0,behavior:'instant'});
  if(n==='home'){home=at;home._d=home._d||d;if(home._on)R208.homeOn(!y);else{home._on=1;R208.homeStart(at);forms(at)}}else dress(at);at.querySelector('h1')?.setAttribute('tabindex','-1')};
-const fetchPage=async n=>{if(n==='home'&&home)return null;/* a phone gives the Room a page to itself, so nothing else is kept in memory beside it */if(n==='room'&&!framed&&VP.m)throw 0;const d=await get(n);if(n==='home'){if(!window.Lenis)await script('lenis.min.js');if(!window.THREE)await script('three.min.js');if(!R208.homeStart)await script('home.js')}return d};
+const fetchPage=async n=>{if(n==='home'&&home)return null;/* a phone gives the Room a page to itself, so nothing else is kept in memory beside it */if(n==='room'&&!framed&&VP.m)throw 0;const d=await get(n);if(n==='home'){if(!window.Lenis)await script('lenis.min.js');await three();if(!R208.homeStart)await script('home.js')}return d};
 R208Loader.here=()=>new URL(fileOf(here)).pathname;
 /* asked by the keyboard once a link is pressed: get the page, and hand back the function that puts it there */
 R208Loader.turn=url=>{const n=nameOf(url);return fetchPage(n).then(d=>()=>{if(framed)history.pushState({n},'','#'+(n==='home'?'home':n));else history.pushState({n},'',n==='home'&&!LIVE?BASE+(/index\.html$/.test(location.pathname)?'index.html':''):fileOf(n));show(n,d);at.querySelector('h1')?.focus({preventScroll:true})})};
 const back=()=>{const n=framed?(location.hash.slice(1)||'home'):nameOf(location.href);if(n===here)return;fetchPage(n).then(d=>show(n,d,places[n]),()=>{if(!framed)location.reload()})};
 addEventListener('popstate',back);if('scrollRestoration'in history&&/^http/.test(location.protocol)){history.scrollRestoration='manual';addEventListener('pagehide',()=>{try{sessionStorage.setItem('r208-y',here+' '+Math.round(scrollY))}catch(e){}})}
-addEventListener('pointerover',e=>{const a=e.target.closest?.('a[href]');if(a&&!a.target&&/^http/.test(a.protocol)&&a.origin===location.origin&&(/\.html$|\/$/.test(a.pathname)||LIVE&&/^\/journal(\/|$)/.test(a.pathname))&&nameOf(a.href)!==here&&a.href.startsWith(BASE))get(nameOf(a.href)).catch(()=>{delete got[nameOf(a.href)]})},{passive:true});
+/* pointing at a link, or reaching it with Tab, fetches its page ahead */
+const ahead=e=>{const a=e.target.closest?.('a[href]');if(a&&!a.target&&/^http/.test(a.protocol)&&a.origin===location.origin&&(LIVE?!/\.|^\/(admin|api|try|open)(\/|$)/.test(a.pathname):/\.html$|\/$/.test(a.pathname))&&nameOf(a.href)!==here&&a.href.startsWith(BASE))get(nameOf(a.href)).catch(()=>{delete got[nameOf(a.href)]})};addEventListener('pointerover',ahead,{passive:true});addEventListener('focusin',ahead);
 
 /* ================= what the lighter pages do ================= */
 /* the title, address and description that belong to the page on screen */
@@ -99,24 +100,24 @@ const forms=v=>all('form.write',v).forEach(f=>{if(!f._on){f._on=1;form(f)}});
 const dress=v=>{
  all('h1',v).forEach(h=>{split(h);requestAnimationFrame(()=>requestAnimationFrame(()=>h.classList.add('go')))});all('h2:not(.plain)',v).forEach(h=>{split(h);seen(h,()=>h.classList.add('go'))});
  if(!calm)all('.up',v).forEach(e=>seen(e,()=>e.classList.add('go'),'0px 0px -6% 0px'));else all('.up',v).forEach(e=>e.classList.add('go'));
- all('.room3d',v).forEach(room);all('.spin',v).forEach(spin);all('.stack',v).forEach(stack);all('.crew',v).forEach(crew);forms(v);all('.reel',v).forEach(reel)};
+ all('.room3d',v).forEach(room);all('.spin',v).forEach(spin);all('.stack',v).forEach(stack);all('.crew',v).forEach(crew);forms(v);all('.reel',v).forEach(reel);all('.health',v).forEach(health)};
+/* the status page asks the server how it is doing */
+const health=async box=>{const say=(ok,t)=>all('[data-h=db] span',box).forEach(s=>{s.textContent=t;s.className=ok?'good':'bad'}),first=box.querySelector('span');first.className='good';
+ if(!LIVE)return say(true,'Working');let j=null;try{j=await(await fetch('/api/health',{signal:AbortSignal.timeout?.(12000)})).json()}catch(e){}
+ say(j&&j.ok,j?j.ok?'Working':'Not working. Please email us.':'Could not check. Try again in a minute.');box.parentNode.querySelector('[data-h=at]').textContent='Checked at '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',timeZoneName:'short'})+'.'};
+/* visits are counted without cookies, once that is switched on (SITE_ANALYTICS) */
+if(LIVE&&'analytics' in root.dataset&&!framed)addEventListener('load',()=>{const s=doc.createElement('script');s.defer=true;s.src='/_vercel/insights/script.js';doc.head.append(s)});
 /* the Room is a page inside this one. It says when it is ready, which keys were pressed in it and where its links go; it is told when the theme changes */
 const room=f=>R208Loader.wait(new Promise(r=>{f._up=r;if(f._ok)r();setTimeout(r,14000)})),frame=()=>doc.querySelector('.room3d');
 addEventListener('message',e=>{const f=frame(),m=e.data&&e.data.r208room;if(!m||!f||e.source!==f.contentWindow)return;
  if(m.hello)f.contentWindow.postMessage({r208theme:theme()},'*');if(m.ready){f._ok=1;f._up?.()}
  if('down'in m){shutKit();if(m.down){wakeSound();hit(1,.45)}}if(m.up)hit(0,.45);if(m.tap){wakeSound();hit(1,.45);setTimeout(()=>hit(0,.45),70)}
  if(m.theme==='dark'||m.theme==='light'){keep.set('r208-theme',m.theme);root.dataset.theme=m.theme}
- if(/^[a-z0-9-]+\.html$/.test(m.go||''))R208Loader.go(BASE+m.go)});
+ if(/^[a-z0-9-]+(\.html)?$/.test(m.go||''))R208Loader.go(fileOf(nameOf(BASE+m.go)))});
 said.add(t=>frame()?.contentWindow.postMessage({r208theme:t},'*'));doc.addEventListener('r208:open',()=>{if(!sheet.classList.contains('open'))frame()?.focus({preventScroll:true})});
-/* one part of the switch, drawn from twenty stills: it turns by itself until it is taken hold of */
-const spin=el=>{const c=el.querySelector('canvas'),g=c.getContext('2d'),im=new Image(),N=20,W=c.width;let f=0,v=0,held=null,on=false,drawn=-1,last=0,auto=!calm;
- const draw=()=>{const i=((Math.round(f)%N)+N)%N;if(i===drawn||!im.width)return;drawn=i;g.clearRect(0,0,W,W);g.drawImage(im,i%5*W,(i/5|0)*W,W,W,0,0,W,W)};
- const tick=t=>{if(!on||!el.isConnected)return;requestAnimationFrame(tick);const dt=clamp((t-last)/1000,0,.05);last=t;if(!held){f+=((auto?2.4:0)+v)*dt;v*=Math.exp(-dt*2.2);if(!auto&&Math.abs(v)<.05)v=0}draw()};
- im.onload=()=>{drawn=-1;draw();el.classList.add('in');new IntersectionObserver(l=>{const o=l[l.length-1].isIntersecting;if(o&&!on){on=true;last=performance.now();requestAnimationFrame(tick)}on=o}).observe(el)};im.src=el.dataset.src;
- el.addEventListener('pointerdown',e=>{if(e.button)return;held=[e.clientX,f,e.clientX,e.timeStamp];auto=false;el.setPointerCapture(e.pointerId);hit(1,.5)});
- el.addEventListener('pointermove',e=>{if(!held)return;f=held[1]-(e.clientX-held[0])/el.offsetWidth*N*.9;const dt=e.timeStamp-held[3];if(dt>12){v=mix(v,-(e.clientX-held[2])/el.offsetWidth*N*900/dt,.4);held[2]=e.clientX;held[3]=e.timeStamp}});
- const off=()=>{if(held){held=null;hit(0,.5)}};el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);
- el.addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();auto=false;f=Math.round(f)+d;draw()}})};
+/* one part of the key, in real 3D. The 3D is fetched when a page needs it; until then, and where there is none, a picture stands in */
+const three=async()=>{if(!window.THREE)await script('three.min.js');if(!R208.kit)await script('parts.js')};
+const spin=el=>{const got=three().then(()=>{if(el.isConnected)R208.part(el,+el.dataset.part)}).catch(()=>{});if(R208Loader.busy())R208Loader.wait(Promise.race([got,new Promise(r=>setTimeout(r,2500))]))};
 /* the services page: a row and its part belong together */
 const stack=el=>{const parts=all('.st img',el),rows=all('.row',el);let now=-1;const pick=i=>{if(i===now)return;now=i;parts.forEach((p,j)=>p.classList.toggle('out',j===i));rows.forEach((r,j)=>r.classList.toggle('on',j===i));el.classList.toggle('some',i>=0)};
  rows.forEach((r,i)=>{r.addEventListener('pointerenter',e=>e.pointerType==='mouse'&&pick(i));r.addEventListener('focus',()=>pick(i))});parts.forEach((p,i)=>{p.addEventListener('pointerenter',()=>pick(i));p.addEventListener('click',()=>rows[i].click())});
@@ -131,8 +132,8 @@ const form=f=>{const out=f.querySelector('.said'),live=LIVE&&!framed,q=n=>f.elem
  const about=new URLSearchParams(location.search).get('about')||R208.about;if(about&&f.closest('main'))R208.about=null;if(about)all('[name=service]',f).forEach(c=>c.checked=slug(c.value)===slug(about));
  const text=()=>['Name: '+q('name').value,'Email: '+q('email').value,!!q('company')?.value&&'Company: '+q('company').value,'For: '+(all('[name=service]:checked',f).map(c=>c.value).join(', ')||'Not sure yet'),'Budget: '+(f.querySelector('[name=budget]:checked')?.value||'Not sure yet'),'',q('message').value].filter(x=>x!==false).join('\n');
  const note=(h,cls)=>{out.className='said '+(cls||'');out.innerHTML=h;out.hidden=false;out.focus()};
- f.addEventListener('submit',async e=>{e.preventDefault();const bad=['name','email','message'].map(q).find(i=>!i.value.trim()||!i.checkValidity());all('[aria-invalid]',f).forEach(i=>i.removeAttribute('aria-invalid'));if(bad){bad.setAttribute('aria-invalid','true');bad.focus();return note(bad.name==='email'?'Check your email address. It looks incomplete.':bad.name==='name'?'Add your name so we know who to reply to.':'Tell us a little about the project first.','bad')}
-  if(live){const b=f.querySelector('.btn');b.disabled=true;note('Sending your message.');try{const r=await fetch('/api/contact',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:q('name').value,email:q('email').value,company:q('company')?.value||'',service:all('[name=service]:checked',f).map(c=>c.value).join(', '),budget:f.querySelector('[name=budget]:checked')?.value||'',message:q('message').value,website:q('website').value})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status===429||r.status===400?j.error||'':'');f.reset();hit(1);setTimeout(()=>hit(0),90);note('<b>Message sent.</b> We will reply within one business day.','ok')}catch(x){const why=/^[\w ,.'\u2019]+$/.test(x.message||'')&&!/fetch|network/i.test(x.message)?x.message+' ':'Your message did not send. ';note(why+'You can also email <a href="mailto:r208technologies@gmail.com">r208technologies@gmail.com</a>.','bad')}b.disabled=false;return}
+ f.addEventListener('submit',async e=>{e.preventDefault();if(f._busy)return;const bad=['name','email','message'].map(q).find(i=>!i.value.trim()||!i.checkValidity());all('[aria-invalid]',f).forEach(i=>i.removeAttribute('aria-invalid'));if(bad){bad.setAttribute('aria-invalid','true');bad.focus();return note(bad.name==='email'?'Check your email address. It looks incomplete.':bad.name==='name'?'Add your name so we know who to reply to.':'Tell us a little about the project first.','bad')}
+  if(live){const b=f.querySelector('.btn');f._busy=b.disabled=true;note('Sending your message.');try{const r=await fetch('/api/contact',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:q('name').value,email:q('email').value,company:q('company')?.value||'',service:all('[name=service]:checked',f).map(c=>c.value).join(', '),budget:f.querySelector('[name=budget]:checked')?.value||'',message:q('message').value,website:q('website').value}),signal:AbortSignal.timeout?.(25000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status===429||r.status===400?j.error||'':'');f.reset();hit(1);setTimeout(()=>hit(0),90);note('<b>Message sent.</b> We will reply within one business day.','ok')}catch(x){const why=/^[\w ,.'\u2019]+$/.test(x.message||'')&&!/fetch|network|time|abort/i.test(x.name+x.message)?x.message+' ':'Your message did not send. ';note(why+'You can also email <a href="mailto:r208technologies@gmail.com">r208technologies@gmail.com</a>.','bad')}f._busy=b.disabled=false;return}
   const t=text(),m='mailto:r208technologies@gmail.com?subject='+encodeURIComponent('Start a project')+'&body='+encodeURIComponent(t);note('<b>This is a preview, so nothing was sent.</b> You can still <a href="'+m+'" target="_blank" rel="noopener">open your message in your email app</a> or <button type="button" class="link">copy it</button>.');out.querySelector('.link').onclick=e=>navigator.clipboard?.writeText(t).then(()=>e.target.textContent='copied',()=>{})})};
 
 const R208=window.R208={forms,AT,$,all,calm,clamp,mix,ease,SP,to,split,seen,swap,hit,theme,said,dress,keep,VP,page:()=>here,lite:VP.m,demo:()=>{hit(1);setTimeout(()=>hit(0),85)}};
@@ -155,6 +156,7 @@ addEventListener('keydown',e=>{if(e.repeat||here==='room'||typing(e)||sheet.clas
   ||(here!=='home'&&k!=='enter'?all('a[data-key]',at).filter(x=>x.dataset.key===k).map(x=>[1,x])[0]:undefined);
  if(near&&near[1].closest('.start,form')||here!=='home'){if(near){e.preventDefault();return push(near[1])}}
  if(here==='home'&&R208.homeKey?.(k)){e.preventDefault();return}
+ if(at.querySelector('.spin')?._keys?.(k)){e.preventDefault();return}
  if(near){e.preventDefault();return push(near[1])}
  if(word.includes(k)&&k.length===1){hit(1,.5);setTimeout(()=>hit(0,.5),90);if(spelt===word&&here!=='home')setTimeout(()=>R208Loader.go(fileOf('home')),260)}});
 /* links to the form at the foot of the page: go there, say what it is about, and be ready to type */

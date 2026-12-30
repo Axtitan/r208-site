@@ -77,11 +77,12 @@
     btn.addEventListener("click", function () { launch(btn); });
   });
 
-  // previews/phone.html?src=/previews/<name>/index.html opens one preview on
-  // its own. Only our own preview builds are accepted.
+  // /try/<name> opens one preview on its own (so does the older phone.html?src=…).
+  // Only our own preview builds are accepted.
   var solo = document.querySelector("[data-preview-solo]");
   if (solo) {
-    var src = new URLSearchParams(location.search).get("src") || "";
+    var short = location.pathname.match(/^\/try\/([a-z0-9-]+)$/);
+    var src = short ? "/previews/" + short[1] + "/index.html" : new URLSearchParams(location.search).get("src") || "";
     var ok = /^\/previews\/[a-z0-9-]+\/[A-Za-z0-9._\/-]*$/.test(src) && src.indexOf("..") < 0;
     var frame = solo.querySelector("iframe");
     var btn = solo.querySelector("[data-preview-launch]");

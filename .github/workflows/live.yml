@@ -1,0 +1,20 @@
+# Looks at the live site every two hours. If something is wrong the run fails, and GitHub emails whoever last changed this file.
+# It only reads: nothing is written, and no form is sent.
+name: Live site
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node tests/live/smoke.mjs
+        env: { BASE_URL: "https://www.r208tech.com" }

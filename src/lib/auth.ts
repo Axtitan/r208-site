@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { db } from "@/db";
 import { adminSessions } from "@/db/schema";
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 
 const SESSION_DAYS = 7;
 export const MIN_PASSWORD_LENGTH = 16;
@@ -41,7 +41,6 @@ export async function createSession(): Promise<{ token: string; expiresAt: Date 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await db.insert(adminSessions).values({ id: sha256(token).toString("hex"), expiresAt });
-  await db.delete(adminSessions).where(lt(adminSessions.expiresAt, new Date()));
   return { token, expiresAt };
 }
 

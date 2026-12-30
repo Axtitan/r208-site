@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { api } from "@/lib/admin-api";
 import { COLLECTIONS, type FieldConfig } from "@/lib/collection-config";
 import { OLD_NAMES, SERVICES, UNEDITED } from "@/site/content";
 
@@ -42,9 +43,9 @@ export default function CollectionEditor({
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch(`${cfg.apiPath}/${id}`);
-    if (!res.ok) return setError(`${cfg.singular} not found.`);
-    const row = await res.json();
+    const res = await api(`${cfg.apiPath}/${id}`);
+    if (!res.ok) return setError(res.status === 404 ? "This one no longer exists." : res.error);
+    const row = res.data;
     if (collection === "services") Object.assign(row, onSite(row));
     setRow(row);
   }, [cfg, id, collection]);
@@ -61,27 +62,24 @@ export default function CollectionEditor({
     if (!row) return;
     setSaving(true);
     setError("");
-    const res = await fetch(`${cfg.apiPath}/${row.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(row),
-    });
+    // The date box holds this computer's own time; the site keeps UTC.
+    const body = { ...row };
+    for (const f of cfg.fields) if (f.type === "datetime" && body[f.key]) body[f.key] = new Date(body[f.key]).toISOString();
+    const res = await api(`${cfg.apiPath}/${row.id}`, "PUT", body);
     setSaving(false);
     if (res.ok) {
-      setRow(await res.json());
+      setRow(res.data);
       setSavedAt(Date.now());
       setTimeout(() => setSavedAt(null), 2500);
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Failed to save.");
-    }
+    } else setError(res.error);
   }
 
   async function remove() {
     if (!row) return;
     if (!confirm(`Delete "${row[cfg.titleField]}"? This cannot be undone.`)) return;
-    await fetch(`${cfg.apiPath}/${row.id}`, { method: "DELETE" });
-    window.location.href = cfg.adminPath;
+    const res = await api(`${cfg.apiPath}/${row.id}`, "DELETE");
+    if (res.ok) window.location.assign(cfg.adminPath);
+    else setError(res.error);
   }
 
   if (error && !row) {

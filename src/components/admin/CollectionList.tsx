@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { api } from "@/lib/admin-api";
 import { COLLECTIONS } from "@/lib/collection-config";
 import { EXAMPLE_QUOTES } from "@/site/content";
 
@@ -14,9 +15,9 @@ export default function CollectionList({ collection }: { collection: string }) {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const res = await fetch(cfg.apiPath);
-    if (res.ok) setRows(await res.json());
-    else setError(`Failed to load ${cfg.title.toLowerCase()}.`);
+    const res = await api(cfg.apiPath);
+    if (res.ok) setRows(res.data);
+    else setError(res.error);
   }, [cfg]);
 
   useEffect(() => {
@@ -25,19 +26,12 @@ export default function CollectionList({ collection }: { collection: string }) {
 
   async function createItem() {
     setCreating(true);
-    const res = await fetch(cfg.apiPath, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [cfg.titleField]: `Untitled ${cfg.singular}` }),
-    });
+    setError("");
+    const res = await api(cfg.apiPath, "POST", { [cfg.titleField]: `Untitled ${cfg.singular}` });
+    // The button stays off while the new page opens, so a second click can't make a second one.
+    if (res.ok) return window.location.assign(`${cfg.adminPath}/${res.data.id}`);
     setCreating(false);
-    if (res.ok) {
-      const row = await res.json();
-      window.location.href = `${cfg.adminPath}/${row.id}`;
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Failed to create.");
-    }
+    setError(res.error);
   }
 
   async function move(idx: number, dir: -1 | 1) {
@@ -47,26 +41,22 @@ export default function CollectionList({ collection }: { collection: string }) {
     if (j < 0 || j >= next.length) return;
     [next[idx], next[j]] = [next[j], next[idx]];
     setRows(next);
-    await fetch(cfg.apiPath, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: next.map((r) => r.id) }),
-    });
+    const res = await api(cfg.apiPath, "PATCH", { ids: next.map((r) => r.id) });
+    setError(res.ok ? "" : res.error);
+    if (!res.ok) setRows(rows);
   }
 
   async function togglePublished(row: Row) {
-    const res = await fetch(`${cfg.apiPath}/${row.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ published: !row.published }),
-    });
+    const res = await api(`${cfg.apiPath}/${row.id}`, "PUT", { published: !row.published });
+    setError(res.ok ? "" : res.error);
     if (res.ok) load();
   }
 
   async function remove(row: Row) {
     if (!confirm(`Delete "${row[cfg.titleField]}"? This cannot be undone.`)) return;
-    await fetch(`${cfg.apiPath}/${row.id}`, { method: "DELETE" });
-    load();
+    const res = await api(`${cfg.apiPath}/${row.id}`, "DELETE");
+    setError(res.ok ? "" : res.error);
+    if (res.ok) load();
   }
 
   return (
@@ -85,7 +75,7 @@ export default function CollectionList({ collection }: { collection: string }) {
         </button>
       </div>
 
-      {error && <p className="text-bad">{error}</p>}
+      {error && <p role="alert" className="mb-4 text-bad">{error}</p>}
       {!rows && !error && <p className="text-mute">Loading…</p>}
 
       {rows && (

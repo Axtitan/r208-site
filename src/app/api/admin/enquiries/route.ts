@@ -1,12 +1,18 @@
 import { db } from "@/db";
 import { enquiries } from "@/db/schema";
 import { isAdmin, unauthorized } from "@/lib/auth";
-import { desc } from "drizzle-orm";
+import { rowId } from "@/lib/ids";
+import { desc, eq, lt, sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+const PAGE = 30;
+
+/* The newest messages first, 30 at a time. ?before=<id> continues below the last one shown, so a message that arrives
+   in between never shifts the list. */
+export async function GET(req: Request) {
   if (!(await isAdmin())) return unauthorized();
+  const before = rowId(new URL(req.url).searchParams.get("before") || "");
   const rows = await db
     .select({
       id: enquiries.id,
@@ -20,7 +26,9 @@ export async function GET() {
       createdAt: enquiries.createdAt,
     })
     .from(enquiries)
-    .orderBy(desc(enquiries.createdAt), desc(enquiries.id))
-    .limit(500);
-  return Response.json(rows);
+    .where(before ? lt(enquiries.id, before) : undefined)
+    .orderBy(desc(enquiries.id))
+    .limit(PAGE + 1);
+  const [{ unread }] = await db.select({ unread: sql<number>`count(*)::int` }).from(enquiries).where(eq(enquiries.read, false));
+  return Response.json({ rows: rows.slice(0, PAGE), more: rows.length > PAGE, unread }, { headers: { "cache-control": "no-store" } });
 }
