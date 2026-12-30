@@ -47,10 +47,10 @@ const CATEGORIES = [
 ];
 
 const inputCls =
-  "w-full border border-[#2a2a27] bg-[#0B0B0A] px-3 py-2 text-sm outline-none focus:border-[#D6FF4B]";
-const labelCls = "mb-1.5 block text-[11px] uppercase tracking-[0.14em] text-[#8a8a84]";
+  "field w-full";
+const labelCls = "mb-1.5 block text-sm font-semibold";
 const btnGhost =
-  "border border-[#2a2a27] px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-[#8a8a84] transition hover:border-[#D6FF4B] hover:text-[#F4F2EE]";
+  "cap";
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return bytes + " B";
@@ -149,12 +149,12 @@ export default function ProjectEditor({ id }: { id: string }) {
   if (error && !p) {
     return (
       <div>
-        <p className="mb-4 text-red-400">{error}</p>
-        <Link href="/admin" className={btnGhost}>← Back to projects</Link>
+        <p className="mb-4 text-bad">{error}</p>
+        <Link href="/admin/projects" className={btnGhost}>← Back to projects</Link>
       </div>
     );
   }
-  if (!p) return <p className="text-[#8a8a84]">Loading…</p>;
+  if (!p) return <p className="text-mute">Loading…</p>;
 
   const catSlugs = p.cats.split(" ").filter(Boolean);
   const gallery = p.assets.filter((a) => a.kind === "image");
@@ -165,21 +165,21 @@ export default function ProjectEditor({ id }: { id: string }) {
       {/* Top bar */}
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link href="/admin" className="text-xs uppercase tracking-[0.14em] text-[#8a8a84] hover:text-[#F4F2EE]">
+          <Link href="/admin/projects" className="text-sm font-semibold text-mute hover:text-ink">
             ← Projects
           </Link>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight">{p.name}</h1>
+          <h1 className="mt-1 disp text-3xl font-extrabold">{p.name}</h1>
         </div>
         <div className="flex items-center gap-3">
-          {savedAt && <span className="text-sm text-emerald-400">Saved ✓</span>}
-          {error && <span className="text-sm text-red-400">{error}</span>}
+          {savedAt && <span className="text-sm text-good">Saved ✓</span>}
+          {error && <span className="text-sm text-bad">{error}</span>}
           <a href={`/project-${p.slug}.html`} target="_blank" className={btnGhost}>
-            Preview ↗
+            Preview
           </a>
           <button
             onClick={() => save()}
             disabled={saving}
-            className="bg-[#D6FF4B] px-5 py-2 text-sm font-semibold text-[#0B0B0A] transition hover:bg-[#c8f13d] disabled:opacity-50"
+            className="cap cap-go"
           >
             {saving ? "Saving…" : "Save changes"}
           </button>
@@ -190,8 +190,8 @@ export default function ProjectEditor({ id }: { id: string }) {
         {/* Left column */}
         <div className="space-y-8">
           {/* Basics */}
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
-            <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">Basics</h2>
+          <section className="panel p-6">
+            <h2 className="mb-4 disp text-lg font-bold">Basics</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className={labelCls}>Project name</label>
@@ -200,7 +200,7 @@ export default function ProjectEditor({ id }: { id: string }) {
               <div>
                 <label className={labelCls}>URL slug</label>
                 <input className={inputCls} value={p.slug} onChange={(e) => patch({ slug: e.target.value })} />
-                <p className="mt-1 text-xs text-[#5b5b56]">/project-{p.slug || "…"}.html</p>
+                <p className="mt-1 text-xs text-mute">/project-{p.slug || "…"}.html</p>
               </div>
               <div>
                 <label className={labelCls}>Client</label>
@@ -215,12 +215,12 @@ export default function ProjectEditor({ id }: { id: string }) {
                 <input className={inputCls} value={p.role} onChange={(e) => patch({ role: e.target.value })} placeholder="Design & Build" />
               </div>
               <div>
-                <label className={labelCls}>Discipline label</label>
+                <label className={labelCls}>Type (shown under the name)</label>
                 <input className={inputCls} value={p.catLabel} onChange={(e) => patch({ catLabel: e.target.value })} placeholder="Web / UI-UX" />
               </div>
             </div>
             <div className="mt-4">
-              <label className={labelCls}>Intro (page lede)</label>
+              <label className={labelCls}>Introduction</label>
               <textarea
                 className={`${inputCls} min-h-[70px]`}
                 value={p.intro}
@@ -228,7 +228,7 @@ export default function ProjectEditor({ id }: { id: string }) {
               />
             </div>
             <div className="mt-4">
-              <label className={labelCls}>Filter categories</label>
+              <label className={labelCls}>Services</label>
               <div className="flex flex-wrap gap-2">
                 {CATEGORIES.map((c) => {
                   const active = catSlugs.includes(c.slug);
@@ -242,25 +242,22 @@ export default function ProjectEditor({ id }: { id: string }) {
                           : [...catSlugs, c.slug];
                         patch({ cats: next.join(" ") });
                       }}
-                      className={`border px-3 py-1 text-xs transition ${
-                        active
-                          ? "border-[#D6FF4B] bg-[#D6FF4B]/10 text-[#D6FF4B]"
-                          : "border-[#2a2a27] text-[#8a8a84] hover:text-[#F4F2EE]"
-                      }`}
+                      className={`cap ${active ? "is-on" : ""}`}
+                      aria-pressed={active}
                     >
                       {c.label}
                     </button>
                   );
                 })}
               </div>
-              <p className="mt-1.5 text-xs text-[#5b5b56]">Controls which filter chips show this project on the projects page.</p>
+              <p className="mt-1.5 text-xs text-mute">The project appears on the pages of these services, under &quot;Projects we did this for&quot;.</p>
             </div>
           </section>
 
           {/* Case study sections */}
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
+          <section className="panel p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">Case study sections</h2>
+              <h2 className="disp text-lg font-bold">Case study sections</h2>
               <button
                 className={btnGhost}
                 onClick={() => patch({ sections: [...p.sections, { heading: "New section", body: "" }] })}
@@ -270,7 +267,7 @@ export default function ProjectEditor({ id }: { id: string }) {
             </div>
             <div className="space-y-5">
               {p.sections.map((s, i) => (
-                <div key={i} className="border border-[#2a2a27] p-4">
+                <div key={i} className="rounded-2xl border-2 border-line p-4">
                   <div className="mb-3 flex items-center gap-2">
                     <input
                       className={`${inputCls} font-semibold`}
@@ -282,7 +279,7 @@ export default function ProjectEditor({ id }: { id: string }) {
                       }}
                     />
                     <button
-                      className="shrink-0 px-2 text-xs text-[#8a8a84] hover:text-[#F4F2EE] disabled:opacity-25"
+                      className="shrink-0 px-2 text-xs text-mute hover:text-ink disabled:opacity-25"
                       disabled={i === 0}
                       onClick={() => {
                         const sections = [...p.sections];
@@ -293,7 +290,7 @@ export default function ProjectEditor({ id }: { id: string }) {
                       ▲
                     </button>
                     <button
-                      className="shrink-0 px-2 text-xs text-[#8a8a84] hover:text-[#F4F2EE] disabled:opacity-25"
+                      className="shrink-0 px-2 text-xs text-mute hover:text-ink disabled:opacity-25"
                       disabled={i === p.sections.length - 1}
                       onClick={() => {
                         const sections = [...p.sections];
@@ -304,7 +301,7 @@ export default function ProjectEditor({ id }: { id: string }) {
                       ▼
                     </button>
                     <button
-                      className="shrink-0 px-2 text-xs text-[#8a8a84] hover:text-red-400"
+                      className="shrink-0 px-2 text-xs text-mute hover:text-bad"
                       onClick={() => patch({ sections: p.sections.filter((_, j) => j !== i) })}
                     >
                       ✕
@@ -319,7 +316,7 @@ export default function ProjectEditor({ id }: { id: string }) {
                       patch({ sections });
                     }}
                   />
-                  <label className="mt-2 flex items-center gap-2 text-xs text-[#8a8a84]">
+                  <label className="mt-2 flex items-center gap-2 text-xs text-mute">
                     <input
                       type="checkbox"
                       checked={!!s.bold}
@@ -329,20 +326,20 @@ export default function ProjectEditor({ id }: { id: string }) {
                         patch({ sections });
                       }}
                     />
-                    Emphasised (bold, like “The outcome”)
+                    Bold
                   </label>
                 </div>
               ))}
               {p.sections.length === 0 && (
-                <p className="text-sm text-[#5b5b56]">No sections yet — add “The challenge”, “Our approach”, “The outcome”…</p>
+                <p className="text-sm text-mute">No sections yet. Most projects have “The challenge”, “Our approach” and “The outcome”.</p>
               )}
             </div>
           </section>
 
           {/* Links */}
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
+          <section className="panel p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">Links</h2>
+              <h2 className="disp text-lg font-bold">Links</h2>
               <button className={btnGhost} onClick={() => patch({ links: [...p.links, { label: "", url: "" }] })}>
                 + Add link
               </button>
@@ -371,7 +368,7 @@ export default function ProjectEditor({ id }: { id: string }) {
                     }}
                   />
                   <button
-                    className="shrink-0 px-2 text-xs text-[#8a8a84] hover:text-red-400"
+                    className="shrink-0 px-2 text-xs text-mute hover:text-bad"
                     onClick={() => patch({ links: p.links.filter((_, j) => j !== i) })}
                   >
                     ✕
@@ -379,15 +376,15 @@ export default function ProjectEditor({ id }: { id: string }) {
                 </div>
               ))}
               {p.links.length === 0 && (
-                <p className="text-sm text-[#5b5b56]">Shown as buttons on the project page (live site, press coverage…).</p>
+                <p className="text-sm text-mute">Shown as buttons on the project page, such as the live website.</p>
               )}
             </div>
           </section>
 
           {/* Gallery */}
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
+          <section className="panel p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">Gallery images</h2>
+              <h2 className="disp text-lg font-bold">Gallery images</h2>
               <button className={btnGhost} onClick={() => galleryInput.current?.click()}>
                 {uploading === "image" ? "Uploading…" : "+ Upload images"}
               </button>
@@ -402,17 +399,17 @@ export default function ProjectEditor({ id }: { id: string }) {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {gallery.map((a) => (
-                <div key={a.id} className="border border-[#2a2a27]">
+                <div key={a.id} className="overflow-hidden rounded-2xl border-2 border-line">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`/api/files/${a.id}`} alt={a.filename} className="aspect-video w-full object-cover" />
                   <div className="flex items-center gap-2 p-2">
                     <input
-                      className="w-full bg-transparent px-1 text-xs text-[#8a8a84] outline-none placeholder:text-[#5b5b56] focus:text-[#F4F2EE]"
+                      className="w-full bg-transparent px-1 text-xs text-mute outline-none placeholder:text-mute focus:text-ink"
                       placeholder="Caption (optional)"
                       defaultValue={a.caption}
                       onBlur={(e) => updateCaption(a, e.target.value)}
                     />
-                    <button className="px-1 text-xs text-[#8a8a84] hover:text-red-400" onClick={() => deleteAsset(a)}>
+                    <button className="px-1 text-xs text-mute hover:text-bad" onClick={() => deleteAsset(a)}>
                       ✕
                     </button>
                   </div>
@@ -420,14 +417,14 @@ export default function ProjectEditor({ id }: { id: string }) {
               ))}
             </div>
             {gallery.length === 0 && (
-              <p className="text-sm text-[#5b5b56]">Uploaded images appear in a gallery below the case study.</p>
+              <p className="text-sm text-mute">Pictures you upload are shown below the text.</p>
             )}
           </section>
 
           {/* Files */}
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
+          <section className="panel p-6">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">Downloadable files</h2>
+              <h2 className="disp text-lg font-bold">Downloadable files</h2>
               <button className={btnGhost} onClick={() => fileInput.current?.click()}>
                 {uploading === "file" ? "Uploading…" : "+ Upload files"}
               </button>
@@ -435,29 +432,29 @@ export default function ProjectEditor({ id }: { id: string }) {
             </div>
             <div className="space-y-2">
               {files.map((a) => (
-                <div key={a.id} className="flex items-center gap-3 border border-[#2a2a27] px-3 py-2">
+                <div key={a.id} className="flex items-center gap-3 rounded-2xl border-2 border-line px-4 py-3">
                   <span className="text-lg">📄</span>
                   <div className="min-w-0 flex-1">
                     <input
-                      className="w-full bg-transparent text-sm outline-none placeholder:text-[#5b5b56]"
+                      className="w-full bg-transparent text-sm outline-none placeholder:text-mute"
                       placeholder="Display name (optional)"
                       defaultValue={a.caption}
                       onBlur={(e) => updateCaption(a, e.target.value)}
                     />
-                    <p className="truncate text-xs text-[#5b5b56]">
+                    <p className="truncate text-xs text-mute">
                       {a.filename} · {formatSize(a.size)}
                     </p>
                   </div>
-                  <a href={`/api/files/${a.id}?download=1`} className="text-xs text-[#8a8a84] hover:text-[#F4F2EE]">
+                  <a href={`/api/files/${a.id}?download=1`} className="text-xs text-mute hover:text-ink">
                     Download
                   </a>
-                  <button className="px-1 text-xs text-[#8a8a84] hover:text-red-400" onClick={() => deleteAsset(a)}>
+                  <button className="px-1 text-xs text-mute hover:text-bad" onClick={() => deleteAsset(a)}>
                     ✕
                   </button>
                 </div>
               ))}
               {files.length === 0 && (
-                <p className="text-sm text-[#5b5b56]">PDFs, case-study decks, brand files… listed as downloads on the project page.</p>
+                <p className="text-sm text-mute">PDFs and other files that visitors can download from the project page.</p>
               )}
             </div>
           </section>
@@ -465,29 +462,29 @@ export default function ProjectEditor({ id }: { id: string }) {
 
         {/* Right column */}
         <div className="space-y-8">
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
-            <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">Status</h2>
+          <section className="panel p-6">
+            <h2 className="mb-4 disp text-lg font-bold">Status</h2>
             <label className="mb-3 flex items-center justify-between text-sm">
               <span>Published</span>
               <input type="checkbox" checked={p.published} onChange={(e) => patch({ published: e.target.checked })} />
             </label>
             <label className="flex items-center justify-between text-sm">
-              <span>Featured on homepage</span>
+              <span>Featured (comes first)</span>
               <input type="checkbox" checked={p.featured} onChange={(e) => patch({ featured: e.target.checked })} />
             </label>
-            <p className="mt-3 text-xs text-[#5b5b56]">
-              Drafts are hidden from the site entirely. The homepage shows the first four featured projects.
+            <p className="mt-3 text-xs text-mute">
+              Drafts are hidden from the website. The home page shows up to six projects, featured ones first.
             </p>
           </section>
 
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
-            <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">Hero image</h2>
+          <section className="panel p-6">
+            <h2 className="mb-4 disp text-lg font-bold">Main picture</h2>
             {p.heroImageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.heroImageUrl} alt="Hero" className="mb-3 aspect-video w-full border border-[#2a2a27] object-cover" />
+              <img src={p.heroImageUrl} alt="Hero" className="mb-3 aspect-video w-full rounded-xl object-cover" />
             ) : (
-              <div className="mb-3 flex aspect-video w-full items-center justify-center border border-dashed border-[#2a2a27] text-xs text-[#5b5b56]">
-                No hero image
+              <div className="mb-3 flex aspect-video w-full items-center justify-center rounded-xl border-2 border-dashed border-line text-xs text-mute">
+                No picture yet
               </div>
             )}
             <div className="mb-3 flex gap-2">
@@ -503,22 +500,22 @@ export default function ProjectEditor({ id }: { id: string }) {
               onChange={(e) => patch({ heroImageUrl: e.target.value })}
               placeholder="https://… or /api/files/1"
             />
-            <p className="mt-2 text-xs text-[#5b5b56]">Used on the project cards and at the top of the project page.</p>
-            <label className={`${labelCls} mt-5`}>Hero video (optional)</label>
+            <p className="mt-2 text-xs text-mute">Shown on the home page, in the list of projects and at the top of the project&apos;s page. Use a wide picture, at least 1200 pixels across.</p>
+            <label className={`${labelCls} mt-5`}>Film (optional)</label>
             <input
               className={inputCls}
               value={p.heroVideoUrl || ""}
               onChange={(e) => patch({ heroVideoUrl: e.target.value })}
               placeholder="/assets/projects/name.mp4"
             />
-            <p className="mt-2 text-xs text-[#5b5b56]">
-              An .mp4 or .webm link. When set, the project page plays it (muted, looping) in place of the hero
-              image, and the image becomes its poster.
+            <p className="mt-2 text-xs text-mute">
+              A link to an .mp4 or .webm file. The project&apos;s page then gets a &quot;Play the film&quot; button on the
+              main picture.
             </p>
           </section>
 
-          <section className="border border-[#2a2a27] bg-[#111110] p-6">
-            <h2 className="mb-4 text-sm font-semibold uppercase tracking-[0.14em] text-[#D6FF4B]">App preview</h2>
+          <section className="panel p-6">
+            <h2 className="mb-4 disp text-lg font-bold">App preview</h2>
             <label className={labelCls}>Preview page (optional)</label>
             <input
               className={inputCls}
@@ -535,20 +532,20 @@ export default function ProjectEditor({ id }: { id: string }) {
               <option value="phone">A phone (mobile apps)</option>
               <option value="browser">A browser window (web apps)</option>
             </select>
-            <p className="mt-2 text-xs text-[#5b5b56]">
+            <p className="mt-2 text-xs text-mute">
               For apps that aren&apos;t hosted anywhere: put a static web build in public/previews/&lt;name&gt;/,
-              deploy, then link its page here. Visitors get a &quot;Launch the app&quot; button on the project page.
+              deploy, then link its page here. Visitors get a &quot;Try the app&quot; button on the project page.
             </p>
           </section>
         </div>
       </div>
 
       {/* Sticky save on small screens */}
-      <div className="fixed bottom-0 left-0 right-0 border-t border-[#2a2a27] bg-[#0B0B0A]/95 p-3 backdrop-blur lg:hidden">
+      <div className="fixed bottom-0 left-0 right-0 border-t-2 border-line bg-ground p-3 pb-5 lg:hidden">
         <button
           onClick={() => save()}
           disabled={saving}
-          className="w-full bg-[#D6FF4B] px-5 py-2.5 text-sm font-semibold text-[#0B0B0A] disabled:opacity-50"
+          className="cap cap-go w-full"
         >
           {saving ? "Saving…" : "Save changes"}
         </button>

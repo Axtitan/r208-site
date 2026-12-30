@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
+import { SITE } from "@/site/content";
 
-const BASE = process.env.SITE_URL || "https://r208-site.vercel.app";
-
+/* Everyone may read the public pages, AI assistants and their search crawlers included. */
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [{ userAgent: "*", allow: "/", disallow: ["/admin", "/api/admin"] }],
-    sitemap: `${BASE}/sitemap.xml`,
+    sitemap: `${SITE}/sitemap.xml`,
   };
 }

@@ -1,0 +1,232 @@
+[
+ {
+  "slug": "stealth-assist",
+  "name": "Stealth Assist",
+  "cats": "ai web",
+  "catLabel": "AI / Browser Extension",
+  "year": "2026",
+  "client": "Open source",
+  "role": "Product, Extension & Backend",
+  "heroImageUrl": "/assets/projects/stealth-assist-cover.webp",
+  "heroVideoUrl": "/assets/projects/stealth-assist.mp4",
+  "previewUrl": "",
+  "previewDevice": "phone",
+  "intro": "A browser extension that puts an AI assistant one shortcut away on any page, so you can ask without leaving the tab you are working in.",
+  "sections": [
+   {
+    "heading": "The challenge",
+    "body": "Getting help from an AI model usually means leaving the page: copy, switch tabs, paste, wait, switch back. Every switch breaks concentration, and some web apps treat a tab switch or a lost focus event as the user walking away."
+   },
+   {
+    "heading": "Our approach",
+    "body": "A Manifest V3 extension for Chrome and Firefox with a Go backend. Ctrl+Shift+X opens a draggable chat overlay on any page, pre-filled with the selected text. Alt+Shift+Z or the Snap button captures the visible tab for vision questions. A script that runs at document_start keeps the page reporting itself visible and focused (Chromium). Users bring their own API key: it is stored only in the extension and sent with each request, never saved on the server."
+   },
+   {
+    "heading": "The outcome",
+    "body": "Six model providers behind one overlay, three of them with free tiers. Shipped as v1.0.4 with prebuilt Chrome and Firefox builds, a landing page, and CI on every push."
+   }
+  ],
+  "links": [
+   {
+    "url": "https://github.com/CrimsonKarma44/stealth-assist",
+    "label": "GitHub"
+   },
+   {
+    "url": "https://stealth-assist-1.onrender.com",
+    "label": "Landing page"
+   }
+  ],
+  "featured": true
+ },
+ {
+  "slug": "verdant-bloom",
+  "name": "Verdant Bloom",
+  "cats": "web",
+  "catLabel": "Web / E-commerce",
+  "year": "2026",
+  "client": "Verdant Bloom",
+  "role": "Design & Development",
+  "heroImageUrl": "/assets/projects/verdant-bloom-cover.webp",
+  "heroVideoUrl": "/assets/projects/verdant-bloom.mp4",
+  "previewUrl": "",
+  "previewDevice": "phone",
+  "intro": "A plant shop for the modern home, built around a four-question Plant Finder that matches each shopper to plants that suit their space.",
+  "sections": [
+   {
+    "heading": "The challenge",
+    "body": "Most people who want a plant have no idea which one will survive their room or their routine, and a catalogue of names and prices does not tell them. The shop had to sell premium greenery to people with no plant knowledge, without them having to become experts first."
+   },
+   {
+    "heading": "Our approach",
+    "body": "A WooCommerce store in forest green, terracotta and Playfair Display, shot on one warm studio backdrop so every plant reads as part of the same collection. Its centrepiece is the Plant Finder: four questions about light, watering, care and pets, each answered by tapping a photo, that return the plants that fit and spell out any trade-off in plain language. Curated collections like Low Light Heroes and Pet Friendly, seasonal favourites, customer reviews and a botanical journal sit around it."
+   },
+   {
+    "heading": "The outcome",
+    "body": "Four taps take a shopper from no idea to a plant they can buy. A low-light room, rare watering, no fuss and no pets returns one perfect match, the Snake Plant from ₦10,000, plus a Golden Pothos with its single trade-off explained up front."
+   }
+  ],
+  "links": [
+   {
+    "url": "https://verdantbloom.name.ng/",
+    "label": "Live site"
+   },
+   {
+    "url": "https://verdantbloom.name.ng/plant-finder/",
+    "label": "Plant Finder"
+   }
+  ],
+  "featured": true
+ },
+ {
+  "slug": "wallpaper-studio",
+  "name": "Wallpaper Studio",
+  "cats": "web",
+  "catLabel": "Desktop App / Flutter",
+  "year": "2025",
+  "client": "HNG 13 internship, Stage 3",
+  "role": "Desktop Development",
+  "heroImageUrl": "/assets/projects/wallpaper-studio-cover.webp",
+  "heroVideoUrl": "",
+  "previewUrl": "/previews/wallpaper-studio/index.html",
+  "previewDevice": "browser",
+  "intro": "A Flutter desktop app for browsing, organising and saving wallpapers, built from a Figma design for the HNG 13 Stage 3 task.",
+  "sections": [
+   {
+    "heading": "The brief",
+    "body": "Stage 3 of the HNG 13 internship asked for a desktop app built closely to a supplied Figma design. Wallpaper Studio follows that design: a gradient display typeface, large image cards, and a clean top navigation for Home, Browse, Favourites and Settings."
+   },
+   {
+    "heading": "What it does",
+    "body": "You browse a wallpaper collection in a grid or a list, open a category to see related wallpapers, and heart the ones you like to keep them in Favourites. You can add your own wallpaper with a title, description, mood and category, and set preferences such as image quality and notifications."
+   },
+   {
+    "heading": "How it's built",
+    "body": "Flutter and Dart for the interface, with two local SQLite databases (through sqflite_common_ffi) for the wallpaper catalogue and the settings. image_picker adds images from the computer, and flutter_svg draws the navigation and view icons. The Clash Display and Poppins fonts are bundled with the app."
+   },
+   {
+    "heading": "Try it",
+    "body": "The app was built for the desktop, so the preview above runs the real Flutter code compiled for the web. A browser can't use SQLite files, so the demo keeps its catalogue in memory and starts with a few sample wallpapers; anything you favourite or add resets when you reload."
+   }
+  ],
+  "links": [
+   {
+    "url": "https://github.com/MikeTheExpert/hng_stage_3",
+    "label": "Source on GitHub"
+   }
+  ],
+  "featured": true
+ },
+ {
+  "slug": "kozak-aluminum-roofing",
+  "name": "Kozak Aluminum & Roofing",
+  "cats": "web",
+  "catLabel": "Website / Web Design",
+  "year": "2026",
+  "client": "Kozak Aluminum & Roofing Ltd",
+  "role": "Design & Development",
+  "heroImageUrl": "/assets/projects/kozak-roofing-cover.webp",
+  "heroVideoUrl": "/assets/projects/kozak-roofing.mp4",
+  "previewUrl": "",
+  "previewDevice": "phone",
+  "intro": "A website for a family-run roofing and aluminum company in Etobicoke, Toronto, built to turn local searches into calls and quote requests.",
+  "sections": [
+   {
+    "heading": "The brief",
+    "body": "Kozak is a small family business doing roofs, eavestrough, soffit, fascia, capping and attic insulation for homes and commercial buildings across Toronto. They needed a site that earns trust quickly and makes it easy to get in touch."
+   },
+   {
+    "heading": "What we built",
+    "body": "The site leads with real jobs and the phone number. Each service is explained in plain words, a four-step outline shows how a job runs from the first call to clean-up, and genuine Google reviews sit alongside a quote form. A small built-in assistant answers the usual questions at any hour."
+   },
+   {
+    "heading": "How it's built",
+    "body": "Designed and hand-coded in HTML, CSS and JavaScript with no framework, so pages stay light and load quickly on phones. Deployed on Vercel."
+   }
+  ],
+  "links": [
+   {
+    "url": "https://kozak-aluminum-roofing.vercel.app/",
+    "label": "Visit the live site"
+   }
+  ],
+  "featured": true
+ },
+ {
+  "slug": "feedbridge",
+  "name": "FeedBridge",
+  "cats": "ai web",
+  "catLabel": "Automation / Backend",
+  "year": "2026",
+  "client": "Open source",
+  "role": "Product, Backend & Bot",
+  "heroImageUrl": "/assets/projects/feedbridge-cover.webp",
+  "heroVideoUrl": "/assets/projects/feedbridge.mp4",
+  "previewUrl": "",
+  "previewDevice": "phone",
+  "intro": "A Telegram bot that finds the feed behind any website and delivers new posts to private chats, groups and communities on a schedule.",
+  "sections": [
+   {
+    "heading": "The challenge",
+    "body": "Most sites still publish RSS, Atom or JSON feeds, but finding them is fiddly and reading them means yet another app. People already live in their group chats, so the updates should arrive there, without duplicates and without a hosting bill."
+   },
+   {
+    "heading": "Our approach",
+    "body": "Two Go services. A gRPC API detects feeds for any URL, YouTube channels included, keeps subscriptions in Postgres and caches feeds in Redis, coalescing identical requests. The bot runs a 30-second scheduler and a worker pool: fetch what is due, drop anything already seen, deliver, then move the cursor on. Five or fewer new posts arrive one by one; more arrive as a single digest. Group admins manage everything with /addfeed, /listfeed, /interval and /backup."
+   },
+   {
+    "heading": "The outcome",
+    "body": "Runs on Google Cloud's Always Free tier for $0 a month, with nothing exposed but SSH. Subscriptions key on the resolved feed, so following another page of the same site never creates a duplicate, and chats can back up and restore their feeds from inside Telegram."
+   }
+  ],
+  "links": [
+   {
+    "url": "https://github.com/CrimsonKarma44/FEEDBRIDGE",
+    "label": "GitHub"
+   },
+   {
+    "url": "https://t.me/feed_bridge_bot",
+    "label": "Telegram bot"
+   }
+  ],
+  "featured": false
+ },
+ {
+  "slug": "blood-donor-app",
+  "name": "Blood Donor App",
+  "cats": "web",
+  "catLabel": "Mobile App / Flutter",
+  "year": "2025",
+  "client": "Undergraduate research study",
+  "role": "Mobile Development",
+  "heroImageUrl": "/assets/projects/blood-donor-cover-2.webp",
+  "heroVideoUrl": "",
+  "previewUrl": "/previews/blood-donor/index.html",
+  "previewDevice": "phone",
+  "intro": "A Flutter prototype that connects people who need blood with people willing to give it: post a request, browse open requests, and pledge a donation.",
+  "sections": [
+   {
+    "heading": "The problem",
+    "body": "When someone needs blood, finding a willing donor is time-sensitive and usually runs on phone calls and group chats. The app was built for an undergraduate study on how mobile technology can support blood donation, by giving donors and recipients one shared place to find each other."
+   },
+   {
+    "heading": "What it does",
+    "body": "People register as a donor or a recipient with their blood type and genotype. Recipients post a request with the quantity needed and where it's needed; donors see every open request, newest first, and can offer a donation. Each request carries the blood type, genotype, quantity, location and whether it has been taken up."
+   },
+   {
+    "heading": "How it's built",
+    "body": "Flutter and Dart with Material 3, backed by Firebase Authentication for accounts and Cloud Firestore for users, requests and donations. Lists update live as new requests come in."
+   },
+   {
+    "heading": "Try it",
+    "body": "The app isn't on an app store, so the preview above runs the real Flutter code compiled for the web. It uses demo data in place of Firebase: sign in with any email and password. It's an academic prototype, not a medical service; eligibility and compatibility are always for qualified health professionals to confirm."
+   }
+  ],
+  "links": [
+   {
+    "url": "https://github.com/MikeTheExpert/blood-donor_app",
+    "label": "Source on GitHub"
+   }
+  ],
+  "featured": false
+ }
+]

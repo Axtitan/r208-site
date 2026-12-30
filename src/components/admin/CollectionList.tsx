@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { COLLECTIONS } from "@/lib/collection-config";
+import { EXAMPLE_QUOTES } from "@/site/content";
 
 type Row = Record<string, any>;
 
@@ -72,32 +73,31 @@ export default function CollectionList({ collection }: { collection: string }) {
     <div>
       <div className="mb-8 flex items-end justify-between">
         <div>
-          <p className="mb-1 text-[11px] uppercase tracking-[0.18em] text-[#8a8a84]">Content</p>
-          <h1 className="text-3xl font-bold tracking-tight">{cfg.title}</h1>
-          <p className="mt-2 max-w-xl text-sm text-[#8a8a84]">{cfg.description}</p>
+          <h1 className="disp text-3xl font-extrabold">{cfg.title}</h1>
+          <p className="mt-2 max-w-xl text-sm text-mute">{cfg.description}</p>
         </div>
         <button
           onClick={createItem}
           disabled={creating}
-          className="bg-[#D6FF4B] px-4 py-2.5 text-sm font-semibold text-[#0B0B0A] transition hover:bg-[#c8f13d] disabled:opacity-50"
+          className="cap cap-go"
         >
           {creating ? "Creating…" : cfg.createLabel}
         </button>
       </div>
 
-      {error && <p className="text-red-400">{error}</p>}
-      {!rows && !error && <p className="text-[#8a8a84]">Loading…</p>}
+      {error && <p className="text-bad">{error}</p>}
+      {!rows && !error && <p className="text-mute">Loading…</p>}
 
       {rows && (
-        <div className="divide-y divide-[#2a2a27] border border-[#2a2a27]">
+        <div className="list">
           {rows.map((row, i) => (
-            <div key={row.id} className="flex items-center gap-4 bg-[#111110] px-4 py-3">
+            <div key={row.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
               {cfg.reorderable && (
                 <div className="flex flex-col gap-1">
                   <button
                     onClick={() => move(i, -1)}
                     disabled={i === 0}
-                    className="px-1 text-xs text-[#8a8a84] hover:text-[#F4F2EE] disabled:opacity-25"
+                    className="px-1 text-xs text-mute hover:text-ink disabled:opacity-25"
                     aria-label="Move up"
                   >
                     ▲
@@ -105,7 +105,7 @@ export default function CollectionList({ collection }: { collection: string }) {
                   <button
                     onClick={() => move(i, 1)}
                     disabled={i === rows.length - 1}
-                    className="px-1 text-xs text-[#8a8a84] hover:text-[#F4F2EE] disabled:opacity-25"
+                    className="px-1 text-xs text-mute hover:text-ink disabled:opacity-25"
                     aria-label="Move down"
                   >
                     ▼
@@ -115,21 +115,19 @@ export default function CollectionList({ collection }: { collection: string }) {
               <div className="min-w-0 flex-1">
                 <Link
                   href={`${cfg.adminPath}/${row.id}`}
-                  className="font-semibold hover:text-[#D6FF4B]"
+                  className="font-semibold hover:underline underline-offset-4"
                 >
                   {row[cfg.titleField]}
                 </Link>
-                <p className="truncate text-xs text-[#8a8a84]">
+                <p className="truncate text-xs text-mute">
                   {cfg.metaFields.map((k) => String(row[k] || "")).filter(Boolean).join(" · ")}
+                  {collection === "testimonials" && EXAMPLE_QUOTES.some((x) => row.role?.includes(x)) && " · Example, never shown"}
                 </p>
               </div>
               <button
                 onClick={() => togglePublished(row)}
-                className={`border px-2 py-1 text-[10px] uppercase tracking-[0.14em] transition ${
-                  row.published
-                    ? "border-emerald-500 text-emerald-400"
-                    : "border-amber-600 text-amber-500"
-                }`}
+                className={`cap ${row.published ? "is-on" : ""}`}
+                aria-pressed={!!row.published}
               >
                 {row.published ? "Published" : "Draft"}
               </button>
@@ -137,27 +135,27 @@ export default function CollectionList({ collection }: { collection: string }) {
                 <a
                   href={cfg.viewPath(row)}
                   target="_blank"
-                  className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-[#D6FF4B] hover:text-[#F4F2EE]"
+                  className="cap"
                 >
                   View
                 </a>
               )}
               <Link
                 href={`${cfg.adminPath}/${row.id}`}
-                className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-[#D6FF4B] hover:text-[#F4F2EE]"
+                className="cap"
               >
                 Edit
               </Link>
               <button
                 onClick={() => remove(row)}
-                className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-red-500 hover:text-red-400"
+                className="cap cap-bad"
               >
                 Delete
               </button>
             </div>
           ))}
           {rows.length === 0 && (
-            <p className="bg-[#111110] px-4 py-8 text-center text-[#8a8a84]">
+            <p className="px-4 py-10 text-center text-mute">
               Nothing here yet. Create the first one.
             </p>
           )}

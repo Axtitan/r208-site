@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The Room in 3D | R208</title><meta name="claude:search" content="The 3D part of the R208 site's Room page: Room 208 with the team in it. Click people and things, or play a game with someone.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<script>
+/* This page lives inside room.html, which has the bar, the menu, the theme and the key sounds. The two talk in short messages. */
+(function(){var d=document.documentElement,t,U=window.R208_UP=function(m){if(parent!==window)parent.postMessage({r208room:m},'*')};
+if(parent===window){location.replace('room.html');return}
+try{t=localStorage.getItem('r208-theme')}catch(e){}d.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+addEventListener('message',function(e){if(e.source===parent&&e.data&&/^(light|dark)$/.test(e.data.r208theme))d.dataset.theme=e.data.r208theme});
+var key=function(e){return e.target.closest&&e.target.closest('button:not(.bcell):not(.wtile),.btn,.links a')},at=null;
+addEventListener('pointerdown',function(e){if(e.button)return;at=e.pointerType==='mouse'?key(e):null;U({down:at?1:0})},true);
+addEventListener('pointerup',function(){if(at)U({up:1});at=null},true);
+addEventListener('click',function(e){if(e.pointerType!=='mouse'&&key(e))U({tap:1});var a=e.target.closest&&e.target.closest('a[data-go]');if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){e.preventDefault();U({go:a.dataset.go})}});
+addEventListener('error',function(e){if(e.message)U({ready:1})});U({hello:1})})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@300;400;500;700;800&display=swap"><link rel="stylesheet" href="room/room.css"><link rel="modulepreload" href="room/vendor/three-0.160/three.module.min.js"><link rel="modulepreload" href="room/js/room-208.js"><link rel="modulepreload" href="room/js/room-kit.js"><link rel="modulepreload" href="room/js/room-skin.js"><link rel="modulepreload" href="room/js/figure-crew.js"></head>
+<body><div id="stage" aria-hidden="true"></div>
+<div class="top" aria-hidden="true"><i></i></div>
+<nav class="zones" id="zones" aria-label="Go to a spot in the room">
+  <button class="zone" type="button" data-zone="overview" aria-pressed="true">Overview</button>
+  <button class="zone" type="button" data-zone="whole" aria-pressed="false">Whole room</button>
+  <button class="zone" type="button" data-zone="bunks" aria-pressed="false">Bunks</button>
+  <button class="zone" type="button" data-zone="desks" aria-pressed="false">Desks</button>
+  <button class="zone" type="button" data-zone="chess" aria-pressed="false">Chess</button>
+  <button class="zone" type="button" data-zone="kitchen" aria-pressed="false">Kitchen</button>
+  <button class="zone" type="button" data-zone="door" aria-pressed="false">Door</button>
+  <button class="zone" type="button" data-zone="window" aria-pressed="false">Window</button>
+  <button class="rs" type="button" id="resetBtn" title="Back to where you came in" aria-label="Reset the view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.600-5.900M4 4v4.500h4.500"/></svg></button>
+</nav>
+
+<div class="live" id="live" role="group" aria-label="On right now" hidden></div>
+
+<footer class="bottom">
+  <nav class="roster" aria-label="People in the room">
+    <div class="name"><h1>The Room</h1><p>Our office in 3D. Click on anyone to meet them.</p></div>
+    <ul id="roster"></ul>
+  </nav>
+  <p class="hint" id="hint"><b>Drag</b> to look around · <b>scroll out</b> for the whole room<br><b>WASD</b> or <b>click the floor</b> to move<br><b>Click</b> people and things in the room</p>
+</footer>
+
+<aside class="card" id="card" hidden aria-live="polite">
+  <button class="x" id="cardClose" aria-label="Close">✕</button>
+  <p class="eyebrow" id="cEyebrow"></p>
+  <h2 id="cTitle"></h2>
+  <p class="role" id="cRole"></p>
+  <p class="where" id="cWhere"><span>Usually found</span><em id="cWhereText"></em></p>
+  <p class="body" id="cBody"></p>
+  <p class="more" id="cMore" hidden><span>Off the clock</span><em id="cMoreText"></em></p>
+  <ul class="links" id="cLinks" hidden></ul>
+  <a class="btn" id="cLink" hidden></a>
+  <button class="btn watch-btn" id="cWatch" type="button" hidden></button>
+  <button class="btn play-btn" id="cPlay" type="button" hidden></button>
+</aside>
+
+<section class="play" id="play" hidden aria-labelledby="pTitle">
+  <div class="play-head">
+    <div><p class="eyebrow" id="pEyebrow"></p><h2 id="pTitle"></h2></div>
+    <button class="play-x" id="pExit" type="button">Exit <kbd>Esc</kbd></button>
+  </div>
+  <p class="play-status" id="pStatus" role="status" aria-live="polite"></p>
+  <div class="play-body" id="pBody"></div>
+</section>
+
+<div class="tip" id="tip" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="loader" id="loader"><span>Setting the room up</span></div>
+<script type="module" src="room/js/room-208.js"></script>
+</body></html>

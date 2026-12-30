@@ -77,34 +77,33 @@ export default function ProjectList() {
     <div>
       <div className="mb-8 flex items-end justify-between">
         <div>
-          <p className="mb-1 text-[11px] uppercase tracking-[0.18em] text-[#8a8a84]">Content</p>
-          <h1 className="text-3xl font-bold tracking-tight">Projects</h1>
-          <p className="mt-2 max-w-xl text-sm text-[#8a8a84]">
-            These power the grids on the homepage &amp; projects page and each{" "}
-            <code>project-*.html</code> detail page. Order here is the order on the site.
+          <h1 className="disp text-3xl font-extrabold">Projects</h1>
+          <p className="mt-2 max-w-xl text-sm text-mute">
+            The home page shows up to six projects, featured ones first. The order here is the order
+            on the website.
           </p>
         </div>
         <button
           onClick={createProject}
           disabled={creating}
-          className="bg-[#D6FF4B] px-4 py-2.5 text-sm font-semibold text-[#0B0B0A] transition hover:bg-[#c8f13d] disabled:opacity-50"
+          className="cap cap-go"
         >
           {creating ? "Creating…" : "+ New project"}
         </button>
       </div>
 
-      {error && <p className="text-red-400">{error}</p>}
-      {!rows && !error && <p className="text-[#8a8a84]">Loading…</p>}
+      {error && <p className="text-bad">{error}</p>}
+      {!rows && !error && <p className="text-mute">Loading…</p>}
 
       {rows && (
-        <div className="divide-y divide-[#2a2a27] border border-[#2a2a27]">
+        <div className="list">
           {rows.map((row, i) => (
-            <div key={row.id} className="flex items-center gap-4 bg-[#111110] px-4 py-3">
+            <div key={row.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
               <div className="flex flex-col gap-1">
                 <button
                   onClick={() => move(i, -1)}
                   disabled={i === 0}
-                  className="px-1 text-xs text-[#8a8a84] hover:text-[#F4F2EE] disabled:opacity-25"
+                  className="px-1 text-xs text-mute hover:text-ink disabled:opacity-25"
                   aria-label="Move up"
                 >
                   ▲
@@ -112,7 +111,7 @@ export default function ProjectList() {
                 <button
                   onClick={() => move(i, 1)}
                   disabled={i === rows.length - 1}
-                  className="px-1 text-xs text-[#8a8a84] hover:text-[#F4F2EE] disabled:opacity-25"
+                  className="px-1 text-xs text-mute hover:text-ink disabled:opacity-25"
                   aria-label="Move down"
                 >
                   ▼
@@ -123,66 +122,60 @@ export default function ProjectList() {
                 <img
                   src={row.heroImageUrl}
                   alt=""
-                  className="h-12 w-20 shrink-0 object-cover"
+                  className="h-12 w-20 shrink-0 rounded-lg object-cover"
                 />
               ) : (
-                <div className="h-12 w-20 shrink-0 bg-[#1c1c1a]" />
+                <div className="h-12 w-20 shrink-0 rounded-lg bg-sink" />
               )}
               <div className="min-w-0 flex-1">
                 <Link
                   href={`/admin/projects/${row.id}`}
-                  className="font-semibold hover:text-[#D6FF4B]"
+                  className="font-semibold hover:underline underline-offset-4"
                 >
                   {row.name}
                 </Link>
-                <p className="truncate text-xs text-[#8a8a84]">
+                <p className="truncate text-xs text-mute">
                   /project-{row.slug}.html · {row.catLabel || "no category"} · {row.year}
                 </p>
               </div>
               <button
                 onClick={() => toggle(row, "featured")}
-                className={`border px-2 py-1 text-[10px] uppercase tracking-[0.14em] transition ${
-                  row.featured
-                    ? "border-[#D6FF4B] text-[#D6FF4B]"
-                    : "border-[#2a2a27] text-[#5b5b56] hover:text-[#8a8a84]"
-                }`}
-                title="Featured projects appear on the homepage"
+                className={`cap ${row.featured ? "is-on" : ""}`}
+                aria-pressed={row.featured}
+                title="Featured projects come first on the home page"
               >
                 {row.featured ? "Featured" : "Not featured"}
               </button>
               <button
                 onClick={() => toggle(row, "published")}
-                className={`border px-2 py-1 text-[10px] uppercase tracking-[0.14em] transition ${
-                  row.published
-                    ? "border-emerald-500 text-emerald-400"
-                    : "border-amber-600 text-amber-500"
-                }`}
+                className={`cap ${row.published ? "is-on" : ""}`}
+                aria-pressed={!!row.published}
               >
                 {row.published ? "Published" : "Draft"}
               </button>
               <a
                 href={`/project-${row.slug}.html`}
                 target="_blank"
-                className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-[#D6FF4B] hover:text-[#F4F2EE]"
+                className="cap"
               >
                 View
               </a>
               <Link
                 href={`/admin/projects/${row.id}`}
-                className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-[#D6FF4B] hover:text-[#F4F2EE]"
+                className="cap"
               >
                 Edit
               </Link>
               <button
                 onClick={() => remove(row)}
-                className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-red-500 hover:text-red-400"
+                className="cap cap-bad"
               >
                 Delete
               </button>
             </div>
           ))}
           {rows.length === 0 && (
-            <p className="bg-[#111110] px-4 py-8 text-center text-[#8a8a84]">
+            <p className="px-4 py-10 text-center text-mute">
               No projects yet. Create the first one.
             </p>
           )}

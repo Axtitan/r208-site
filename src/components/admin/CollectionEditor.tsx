@@ -3,14 +3,22 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { COLLECTIONS, type FieldConfig } from "@/lib/collection-config";
+import { OLD_NAMES, SERVICES, UNEDITED } from "@/site/content";
 
 type Row = Record<string, any>;
 
 const inputCls =
-  "w-full border border-[#2a2a27] bg-[#0B0B0A] px-3 py-2 text-sm outline-none focus:border-[#D6FF4B]";
-const labelCls = "mb-1.5 block text-[11px] uppercase tracking-[0.14em] text-[#8a8a84]";
+  "field w-full";
+const labelCls = "mb-1.5 block text-sm font-semibold";
 const btnGhost =
-  "border border-[#2a2a27] px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-[#8a8a84] transition hover:border-[#D6FF4B] hover:text-[#F4F2EE]";
+  "cap";
+
+/* A service that was never edited still holds the words the database was created with. Show what the website shows. */
+function onSite(row: Row): Row {
+  const s = SERVICES.find((x) => x.slug === row.slug);
+  if (!s) return {};
+  return { ...(UNEDITED.includes(row.lede) ? { lede: s.lede } : {}), ...(OLD_NAMES.includes(row.name) ? { name: s.name } : {}) };
+}
 
 function toDateInput(v: any): string {
   if (!v) return "";
@@ -35,9 +43,11 @@ export default function CollectionEditor({
 
   const load = useCallback(async () => {
     const res = await fetch(`${cfg.apiPath}/${id}`);
-    if (res.ok) setRow(await res.json());
-    else setError(`${cfg.singular} not found.`);
-  }, [cfg, id]);
+    if (!res.ok) return setError(`${cfg.singular} not found.`);
+    const row = await res.json();
+    if (collection === "services") Object.assign(row, onSite(row));
+    setRow(row);
+  }, [cfg, id, collection]);
 
   useEffect(() => {
     load();
@@ -77,20 +87,20 @@ export default function CollectionEditor({
   if (error && !row) {
     return (
       <div>
-        <p className="mb-4 text-red-400">{error}</p>
+        <p className="mb-4 text-bad">{error}</p>
         <Link href={cfg.adminPath} className={btnGhost}>
           ← Back to {cfg.title.toLowerCase()}
         </Link>
       </div>
     );
   }
-  if (!row) return <p className="text-[#8a8a84]">Loading…</p>;
+  if (!row) return <p className="text-mute">Loading…</p>;
 
   function renderField(f: FieldConfig) {
     const v = row![f.key];
     if (f.type === "checkbox") {
       return (
-        <label className="flex items-center justify-between border border-[#2a2a27] bg-[#111110] px-4 py-3 text-sm">
+        <label className="panel flex items-center justify-between px-5 py-4 text-base">
           <span>{f.label}</span>
           <input
             type="checkbox"
@@ -140,7 +150,7 @@ export default function CollectionEditor({
             onChange={(e) => patch({ [f.key]: e.target.value })}
           />
         )}
-        {f.help && <p className="mt-1 text-xs text-[#5b5b56]">{f.help}</p>}
+        {f.help && <p className="mt-1 text-xs text-mute">{f.help}</p>}
       </div>
     );
   }
@@ -151,24 +161,24 @@ export default function CollectionEditor({
         <div>
           <Link
             href={cfg.adminPath}
-            className="text-xs uppercase tracking-[0.14em] text-[#8a8a84] hover:text-[#F4F2EE]"
+            className="text-sm font-semibold text-mute hover:text-ink"
           >
             ← {cfg.title}
           </Link>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight">{row[cfg.titleField]}</h1>
+          <h1 className="mt-1 disp text-3xl font-extrabold">{row[cfg.titleField]}</h1>
         </div>
         <div className="flex items-center gap-3">
-          {savedAt && <span className="text-sm text-emerald-400">Saved ✓</span>}
-          {error && <span className="text-sm text-red-400">{error}</span>}
+          {savedAt && <span className="text-sm text-good">Saved ✓</span>}
+          {error && <span className="text-sm text-bad">{error}</span>}
           {cfg.viewPath && (
             <a href={cfg.viewPath(row)} target="_blank" className={btnGhost}>
-              Preview ↗
+              Preview
             </a>
           )}
           <button
             onClick={save}
             disabled={saving}
-            className="bg-[#D6FF4B] px-5 py-2 text-sm font-semibold text-[#0B0B0A] transition hover:bg-[#c8f13d] disabled:opacity-50"
+            className="cap cap-go"
           >
             {saving ? "Saving…" : "Save changes"}
           </button>
@@ -181,26 +191,26 @@ export default function CollectionEditor({
         ))}
       </div>
 
-      <div className="mt-10 border border-red-900/50 bg-[#111110] p-5">
+      <div className="panel mt-10 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-red-400">Danger zone</p>
-            <p className="text-xs text-[#5b5b56]">Deleting a {cfg.singular} is permanent.</p>
+            <p className="text-sm font-semibold text-bad">Danger zone</p>
+            <p className="text-xs text-mute">Deleting a {cfg.singular} is permanent.</p>
           </div>
           <button
             onClick={remove}
-            className="border border-red-900 px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-red-400 transition hover:bg-red-950"
+            className="cap cap-bad"
           >
             Delete this {cfg.singular}
           </button>
         </div>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 border-t border-[#2a2a27] bg-[#0B0B0A]/95 p-3 backdrop-blur lg:hidden">
+      <div className="fixed bottom-0 left-0 right-0 border-t-2 border-line bg-ground p-3 pb-5 lg:hidden">
         <button
           onClick={save}
           disabled={saving}
-          className="w-full bg-[#D6FF4B] px-5 py-2.5 text-sm font-semibold text-[#0B0B0A] disabled:opacity-50"
+          className="cap cap-go w-full"
         >
           {saving ? "Saving…" : "Save changes"}
         </button>

@@ -1,53 +1,17 @@
 import type { MetadataRoute } from "next";
-import { getPublishedPosts, getPublishedProjects } from "@/lib/site-data";
+import { getContent } from "@/lib/pages";
+import { SERVICES, SITE } from "@/site/content";
 
 export const dynamic = "force-dynamic";
 
-const BASE = process.env.SITE_URL || "https://r208-site.vercel.app";
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const staticPages: MetadataRoute.Sitemap = [
-    "",
-    "/about.html",
-    "/services.html",
-    "/projects.html",
-    "/contact.html",
-    "/journal",
-    "/service-web-design-development.html",
-    "/service-ui-ux-design.html",
-    "/service-graphics-design.html",
-    "/service-cybersecurity.html",
-    "/service-3d-design.html",
-    "/service-video-editing.html",
-    "/service-ai-automation.html",
-    "/service-copywriting.html",
-  ].map((p) => ({
-    url: `${BASE}${p}`,
-    changeFrequency: "monthly" as const,
-    priority: p === "" ? 1 : 0.7,
-  }));
-
-  try {
-    const [projects, posts] = await Promise.all([
-      getPublishedProjects(),
-      getPublishedPosts(),
-    ]);
-    return [
-      ...staticPages,
-      ...projects.map((p) => ({
-        url: `${BASE}/project-${p.slug}.html`,
-        lastModified: p.updatedAt,
-        changeFrequency: "monthly" as const,
-        priority: 0.8,
-      })),
-      ...posts.map((p) => ({
-        url: `${BASE}/journal/${p.slug}`,
-        lastModified: p.updatedAt,
-        changeFrequency: "weekly" as const,
-        priority: 0.6,
-      })),
-    ];
-  } catch {
-    return staticPages;
-  }
+  const { projects, services, posts } = await getContent();
+  const added = services.filter((r) => !SERVICES.some((s) => s.slug === r.slug));
+  const date = (d?: Date | string | null) => (d ? new Date(d) : undefined);
+  return [
+    ...["/", "/services.html", "/projects.html", "/about.html", "/contact.html", "/journal", "/room.html", "/privacy.html"].map((p) => ({ url: SITE + p })),
+    ...[...SERVICES, ...added].map((s) => ({ url: `${SITE}/service-${s.slug}.html` })),
+    ...projects.map((p) => ({ url: `${SITE}/project-${p.slug}.html`, lastModified: date(p.updatedAt) })),
+    ...posts.map((p) => ({ url: `${SITE}/journal/${p.slug}`, lastModified: date(p.updatedAt) })),
+  ];
 }

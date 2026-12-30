@@ -1,1 +1,40 @@
 @import "tailwindcss";
+
+/* The admin panel in the site's own look: slate, off-white and coral, with keycap buttons. Light or dark follows the device. */
+:root {
+  --ground: #1f2933; --panel: #2b3744; --panel-e: #151c23; --sink: #151c23; --ink: #f5f6f7; --mute: #b6c2d1; --line: #45566a;
+  --cap: #3a4958; --cap-e: #131a20; --on: #f5f6f7; --on-ink: #1f2933; --on-e: #9aa7b8; --good: #9fd8b4; --bad: #ff9d86;
+  --coral: #ff7a59; --deep: #b8452a;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --ground: #f5f6f7; --panel: #dfe6ee; --panel-e: #b6c2d1; --sink: #fff; --ink: #1f2933; --mute: #4a5a6b; --line: #b6c2d1;
+    --cap: #fff; --cap-e: #9aa7b8; --on: #1f2933; --on-ink: #f5f6f7; --on-e: #0b1014; --good: #1f6b41; --bad: #a23416;
+  }
+}
+@theme inline {
+  --color-ground: var(--ground); --color-panel: var(--panel); --color-sink: var(--sink); --color-ink: var(--ink); --color-mute: var(--mute);
+  --color-line: var(--line); --color-coral: var(--coral); --color-good: var(--good); --color-bad: var(--bad);
+  --font-sans: Manrope, system-ui, sans-serif;
+}
+@layer components {
+  .disp { font-family: Unbounded, Manrope, system-ui, sans-serif; letter-spacing: -0.03em; line-height: 1.1; }
+  .cap { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 14px; border-radius: 10px; background: var(--cap); color: var(--ink); box-shadow: 0 4px 0 var(--cap-e); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: transform 0.08s, box-shadow 0.08s; }
+  .cap:hover:not(:disabled) { transform: translateY(1px); box-shadow: 0 3px 0 var(--cap-e); }
+  .cap:active:not(:disabled), .cap.is-on { transform: translateY(3px); box-shadow: 0 1px 0 var(--cap-e); }
+  .cap.is-on { background: var(--on); color: var(--on-ink); box-shadow: 0 1px 0 var(--on-e); }
+  .cap:disabled { opacity: 0.55; cursor: default; }
+  .cap-go { min-height: 46px; padding: 0 22px; background: var(--coral); color: #1f2933; font-weight: 700; box-shadow: 0 5px 0 var(--deep); }
+  .cap-go:hover:not(:disabled) { box-shadow: 0 4px 0 var(--deep); }
+  .cap-go:active:not(:disabled) { box-shadow: 0 1px 0 var(--deep); }
+  .cap-bad { color: var(--bad); }
+  .field { min-height: 46px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: var(--sink); color: var(--ink); font-size: 16px; }
+  .field::placeholder { color: var(--mute); opacity: 0.8; }
+  .panel, .list, .tilecap { border-radius: 20px; background: var(--panel); box-shadow: 0 7px 0 var(--panel-e); }
+  .list > * + * { border-top: 2px solid var(--ground); }
+  .tilecap { display: block; transition: transform 0.1s, box-shadow 0.1s; }
+  .tilecap:hover { transform: translateY(2px); box-shadow: 0 5px 0 var(--panel-e); }
+  .tilecap:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--panel-e); }
+  input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--coral); }
+  :is(a, button, input, textarea, select):focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+}

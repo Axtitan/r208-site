@@ -19,13 +19,13 @@ export default function LogoutButton() {
     <div className="flex items-center gap-3">
       <button
         onClick={() => signOut(true)}
-        className="text-[10px] uppercase tracking-[0.14em] text-[#5b5b56] transition hover:text-[#F4F2EE]"
+        className="text-sm text-mute hover:text-ink"
       >
         All devices
       </button>
       <button
         onClick={() => signOut(false)}
-        className="border border-[#2a2a27] px-3 py-1.5 text-xs uppercase tracking-[0.14em] text-[#8a8a84] transition hover:border-[#D6FF4B] hover:text-[#F4F2EE]"
+        className="cap"
       >
         Sign out
       </button>

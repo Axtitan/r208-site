@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { projectAssets, projects, type ProjectLink, type ProjectSection } from "@/db/schema";
 import { isAdmin, unauthorized } from "@/lib/auth";
-import { isPreviewUrl, isSafeUrl } from "@/lib/render";
+import { isPreviewUrl, isSafeUrl } from "@/site/site";
 import { asc, eq, and, ne } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";

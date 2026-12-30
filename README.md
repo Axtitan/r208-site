@@ -12,27 +12,26 @@ and the API all live in the same Next.js app on Vercel.
 
 | Section | Admin path | Powers |
 | --- | --- | --- |
-| Projects | `/admin/projects` | Homepage grid, projects page, every `project-*.html` page, image/file uploads |
-| Services | `/admin/services` | Service rows across the site (detail pages are still static files) |
-| Testimonials | `/admin/testimonials` | Homepage slideshow |
+| Projects | `/admin/projects` | Home page (up to six, featured first), projects page, every `project-*.html` page, image/file uploads |
+| Services | `/admin/services` | Name and introduction of the eight services, plus services you add (the rest of their pages is in `src/site/content.ts`) |
+| Testimonials | `/admin/testimonials` | "What clients say" on the projects page |
 | Journal | `/admin/posts` | Blog at `/journal` — Markdown body, SEO fields, drafts |
-| Enquiries | `/admin/enquiries` | Inbox for the contact form (optional email alert per message) |
+| Enquiries | `/admin/enquiries` | Inbox for the contact forms (optional email alert per message) |
 
-Everything saves straight to Postgres and is live within about a minute (public
-pages are cached at Vercel's edge for 60 seconds). Drafts stay hidden.
+Everything saves straight to Postgres and is live after about a minute and a refresh or
+two (Vercel's edge shows its kept copy while it fetches a fresh one). Drafts stay hidden.
 
 A project can also have a **hero video**: put the `.mp4` in `public/assets/projects/`
 (uploads are images and files only, and Postgres is no place for video), deploy, then
 paste its path, e.g. `/assets/projects/stealth-assist.mp4`, into the project's
-"Hero video" field. The page plays it muted and looping with the hero image as its
-poster; the image is still what the project cards show.
+"Film" field. The page gets a "Play the film" button on the main
+picture; the picture is still what the lists show.
 
 A project can also have an **app preview** for apps that aren't hosted anywhere. Put a
 static web build of the app in `public/previews/<name>/` (for Flutter:
 `flutter build web --base-href /previews/<name>/ --no-web-resources-cdn`), deploy, then
 set the project's "App preview" field to `/previews/<name>/index.html` and pick a phone or
-browser frame. The project page shows a "Launch the app" button that loads it in the
-frame. Only pages under `/previews/` can be framed, and they get their own stricter
+browser frame. The project page shows a "Try the app" button that opens it. Only pages under `/previews/` can be framed, and they get their own stricter
 headers in `next.config.ts`. Swap the app's backend for demo data before building, so
 visitors never write to a real database.
 
@@ -57,8 +56,7 @@ visitors never write to a real database.
    npm run dev
    ```
    Visit `http://localhost:3000/admin`, sign in with your `ADMIN_PASSWORD`.
-   All current site content (6 projects, 8 services, 3 testimonials, 1 sample
-   post) **auto-seeds on first page load** — nothing to import.
+   The launch content (6 projects, 8 services, 1 post) **auto-seeds on first page load** — nothing to import.
 
 ## Deploy to Vercel (free)
 
@@ -68,7 +66,6 @@ visitors never write to a real database.
 3. Add environment variables in **Vercel → Settings → Environment Variables**:
    - `DATABASE_URL` — the Neon pooled string
    - `ADMIN_PASSWORD` — your admin password (**min 16 characters**, or login is disabled)
-   - `SITE_URL` — e.g. `https://r208-site.vercel.app` (used for sitemap/robots)
    - Optional, for contact-form email alerts: `RESEND_API_KEY`,
      `CONTACT_NOTIFY_EMAIL` (and `CONTACT_FROM_EMAIL` once you verify a domain
      at resend.com)
@@ -91,9 +88,9 @@ visitors never write to a real database.
 - Writes to `/api/admin/*` and `/api/contact` from another site are rejected
   (`src/proxy.ts`).
 - Every page sends security headers; public pages have a strict Content Security
-  Policy (only this site's scripts plus build-time hashes of the inline snippets).
-  GSAP, Lenis and three.js are self-hosted in `public/assets/vendor/`.
-- CMS text is HTML-escaped everywhere it's rendered (server and `main.js`), links
+  Policy (only this site's own script files; the Room's one inline snippet is hashed at build
+  time). Lenis and three.js are self-hosted.
+- CMS text is HTML-escaped everywhere it's rendered (`src/site/site.ts`), links
   and image URLs must be `https://`, `mailto:` or a `/path`.
 - Uploads are type-checked from the file's bytes: JPEG/PNG/GIF/WebP/AVIF images,
   plus PDF/ZIP for downloads. SVG and HTML are refused. Files on draft projects
@@ -120,27 +117,26 @@ visitors never write to a real database.
 ## Structure
 
 ```
-public/                  the static site (13 pages, untouched)
+src/site/
+  content.ts             the words: services, questions, home page, prices, team rules
+  people.json            the team
+  site.ts                every public page as HTML, with titles and structured data
+  projects.json sample.ts  what an empty database starts with
+public/site/             the site's scripts, styles and pictures
+public/room/ room-3d.html  the 3D Room
+public/previews/         app previews
 src/app/
-  admin/                 CMS dashboard (login-gated)
-  api/admin/             CRUD API (auth-required)
-  api/files/[id]/        serves uploaded media from the DB
-  assets/js/data.js/     generates the site's data layer from the DB
-  journal/               blog index + article pages (dynamic)
-  p/[slug]/              dynamic project pages (URL-rewritten to project-*.html)
-  sitemap.ts robots.ts   SEO
-src/lib/
-  auth.ts                password check + sessions
-  rate-limit.ts          login / contact-form rate limits
-  uploads.ts             upload type checks
+  route.ts [...path]/    home and all other pages (old .html addresses kept)
+  journal/ llms.txt/ sitemap.ts robots.ts
+  admin/ api/            admin panel, its API, contact form, uploaded files
+src/lib/                 login, rate limits, uploads, database queries, admin settings
 src/proxy.ts             blocks cross-site writes to the API
-  crud.ts                generic CRUD factory for collections
-  collections.ts         server configs: services / testimonials / posts
-  collection-config.ts   admin UI configs (client-safe mirror)
-  site-data.ts           seed content + published-content queries
-  render.ts              HTML renderers (project pages, journal, markdown)
 scripts/migrate.mjs      one-command schema setup
+scripts/preview.ts       the site as plain files, to share a preview: node scripts/preview.ts <folder>
 ```
+
+The design this one replaced is kept in the tag `old-design-2026-12-30` and the branch
+`old-design`. To bring it back: `git revert` the launch commit, or point `main` at the tag.
 
 ## When you're ready to go official
 

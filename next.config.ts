@@ -1,36 +1,16 @@
 import type { NextConfig } from "next";
 import { createHash } from "crypto";
-import { readdirSync, readFileSync } from "fs";
+import { readFileSync } from "fs";
 import path from "path";
 
-/* CSP hashes for every inline <script> in the static pages and the server
-   renderers, computed at build time — editing an inline script can't silently
-   break it, and nothing else inline is allowed to run. */
-function inlineScriptHashes(): string[] {
-  const root = process.cwd();
-  const files = [
-    ...readdirSync(path.join(root, "public"))
-      .filter((f) => f.endsWith(".html"))
-      .map((f) => path.join(root, "public", f)),
-    path.join(root, "src", "lib", "render.ts"),
-  ];
-  const hashes = new Set<string>();
-  for (const file of files) {
-    // Browsers hash script text after the HTML parser turns CRLF into LF, so
-    // normalise first — otherwise a Windows checkout produces wrong hashes.
-    const src = readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
-    for (const m of src.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
-      hashes.add(`'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
-    }
-  }
-  return [...hashes];
+/* The site's own pages have no inline scripts. The 3D Room has one small one, whose hash is worked out at build time. */
+function roomScriptHashes(): string[] {
+  // Browsers hash script text after the HTML parser turns CRLF into LF, so normalise first.
+  const src = readFileSync(path.join(process.cwd(), "public", "room-3d.html"), "utf8").replace(/\r\n?/g, "\n");
+  return [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1], "utf8").digest("base64")}'`);
 }
 
-/* The pages load Google Fonts' stylesheet with media="print" and flip it to
-   "all" in this onload handler (a non-blocking CSS trick). */
-const FONT_ONLOAD_HASH = `'sha256-${createHash("sha256").update("this.media='all'").digest("base64")}'`;
-
-function csp(scriptSrc: string[]): string {
+function csp(scriptSrc: string[], framedBy = "'none'"): string {
   return [
     "default-src 'self'",
     `script-src ${scriptSrc.join(" ")}`,
@@ -42,7 +22,7 @@ function csp(scriptSrc: string[]): string {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${framedBy}`,
     "upgrade-insecure-requests",
   ].join("; ");
 }
@@ -59,19 +39,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  async rewrites() {
-    return {
-      beforeFiles: [],
-      afterFiles: [
-        {
-          // Keep the original static-site URLs (project-novalend.html, ...)
-          // while rendering them dynamically from the database.
-          source: "/project-:slug.html",
-          destination: "/p/:slug",
-        },
-      ],
-      fallback: [],
-    };
+  async redirects() {
+    return [
+      { source: "/index.html", destination: "/", permanent: true },
+      { source: "/room-208.html", destination: "/room.html", permanent: true },
+      { source: "/p/:slug", destination: "/project-:slug.html", permanent: true },
+    ];
   },
 
   async headers() {
@@ -81,21 +54,11 @@ const nextConfig: NextConfig = {
       ...(isProd
         ? [
             {
-              // Public site: only our own files and the hashed inline snippets run.
+              // Public site: only our own files run, nothing inline.
               // (Uploaded files at /api/files set their own, stricter, sandbox
               // policy — a config header here would replace it.)
               source: "/((?!api/files/).*)",
-              headers: [
-                {
-                  key: "Content-Security-Policy",
-                  value: csp([
-                    "'self'",
-                    ...inlineScriptHashes(),
-                    "'unsafe-hashes'",
-                    FONT_ONLOAD_HASH,
-                  ]),
-                },
-              ],
+              headers: [{ key: "Content-Security-Policy", value: csp(["'self'"]) }],
             },
             {
               // The admin panel is a React app whose framework emits inline
@@ -147,9 +110,28 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
-        // three.js for the Room page lives in a versioned folder, so browsers
-        // can keep it for a year; a new version gets a new folder.
-        source: "/assets/vendor/three-0.160/:path*",
+        // The 3D Room is shown inside our own Room page, and only there.
+        source: "/room-3d.html",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Robots-Tag", value: "noindex" },
+          ...(isProd ? [{ key: "Content-Security-Policy", value: csp(["'self'", ...roomScriptHashes()], "'self'") }] : []),
+        ],
+      },
+      // Pictures and models: kept for a day, then checked again in the background.
+      ...["/site/:path*", "/room/:path*", "/assets/projects/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      })),
+      {
+        // The Room's code has no version in its address, so it is checked every time.
+        source: "/room/:dir(js)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }],
+      },
+      {
+        // Code and styles carry the release in their address (?v=…) and never change under it.
+        source: "/site/:file",
+        has: [{ type: "query" as const, key: "v" }],
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
     ];

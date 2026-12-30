@@ -6,50 +6,48 @@ const SECTIONS = [
   {
     href: "/admin/projects",
     title: "Projects",
-    desc: "Case studies on the homepage, the projects grid and every project-*.html page. Includes image & file uploads.",
+    desc: "The projects on the home page, the projects page and their own pages, with pictures, films and downloads.",
   },
   {
     href: "/admin/services",
     title: "Services",
-    desc: "The service rows shown across the site. Detail pages are still static files.",
+    desc: "The name and introduction of each service, and any new services you add.",
   },
   {
     href: "/admin/testimonials",
     title: "Testimonials",
-    desc: "Client quotes in the homepage slideshow.",
+    desc: "What clients say about you, shown on the projects page.",
   },
   {
     href: "/admin/posts",
     title: "Journal",
-    desc: "Blog articles for SEO, published at /journal. Markdown supported.",
+    desc: "Articles in the journal. They help people find you on Google and in AI answers.",
   },
   {
     href: "/admin/enquiries",
     title: "Enquiries",
-    desc: "Messages sent through the contact form.",
+    desc: "Messages sent through the contact forms on the website.",
   },
 ];
 
 export default function AdminHome() {
   return (
     <div>
-      <p className="mb-1 text-[11px] uppercase tracking-[0.18em] text-[#8a8a84]">Dashboard</p>
-      <h1 className="mb-2 text-3xl font-bold tracking-tight">Content</h1>
-      <p className="mb-10 max-w-xl text-sm text-[#8a8a84]">
-        Everything saved here goes live on the site within about a minute — drafts stay hidden
-        until published.
+      <h1 className="mb-2 disp text-3xl font-extrabold">What do you want to edit?</h1>
+      <p className="mb-10 max-w-xl text-sm text-mute">
+        What you save here is on the website about a minute later. If you still see the old version, refresh the page once more. Drafts stay hidden until you publish them.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         {SECTIONS.map((s) => (
           <Link
             key={s.href}
             href={s.href}
-            className="group border border-[#2a2a27] bg-[#111110] p-6 transition hover:border-[#D6FF4B]"
+            className="tilecap p-6"
           >
-            <h2 className="mb-2 text-lg font-bold tracking-tight group-hover:text-[#D6FF4B]">
-              {s.title} →
+            <h2 className="mb-2 disp text-lg font-bold">
+              {s.title}
             </h2>
-            <p className="text-sm text-[#8a8a84]">{s.desc}</p>
+            <p className="text-sm text-mute">{s.desc}</p>
           </Link>
         ))}
       </div>

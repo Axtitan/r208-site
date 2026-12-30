@@ -65,64 +65,63 @@ export default function EnquiryList() {
   return (
     <div>
       <div className="mb-8">
-        <p className="mb-1 text-[11px] uppercase tracking-[0.18em] text-[#8a8a84]">Inbox</p>
-        <h1 className="text-3xl font-bold tracking-tight">Enquiries</h1>
-        <p className="mt-2 max-w-xl text-sm text-[#8a8a84]">
-          Messages sent through the contact form.{" "}
-          {rows && (unread ? `${unread} unread.` : "All caught up.")}
+        <h1 className="disp text-3xl font-extrabold">Enquiries</h1>
+        <p className="mt-2 max-w-xl text-sm text-mute">
+          Messages sent through the contact forms on the website.{" "}
+          {rows && (unread ? `${unread} unread.` : "You have read them all.")}
         </p>
       </div>
 
-      {error && <p className="text-red-400">{error}</p>}
-      {!rows && !error && <p className="text-[#8a8a84]">Loading…</p>}
+      {error && <p className="text-bad">{error}</p>}
+      {!rows && !error && <p className="text-mute">Loading…</p>}
 
       {rows && (
-        <div className="divide-y divide-[#2a2a27] border border-[#2a2a27]">
+        <div className="list">
           {rows.map((row) => (
-            <div key={row.id} className="bg-[#111110]">
+            <div key={row.id} className="row">
               <div className="flex items-center gap-4 px-4 py-3">
                 <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${row.read ? "bg-transparent" : "bg-[#D6FF4B]"}`}
+                  className={`h-2 w-2 shrink-0 rounded-full ${row.read ? "bg-transparent" : "bg-coral"}`}
                   aria-label={row.read ? "Read" : "Unread"}
                 />
                 <button onClick={() => toggle(row)} className="min-w-0 flex-1 text-left">
-                  <span className={`block ${row.read ? "" : "font-semibold"} hover:text-[#D6FF4B]`}>
+                  <span className={`block ${row.read ? "" : "font-semibold"} hover:underline underline-offset-4`}>
                     {row.name}
-                    {row.company && <span className="text-[#8a8a84]"> · {row.company}</span>}
+                    {row.company && <span className="text-mute"> · {row.company}</span>}
                   </span>
-                  <span className="block truncate text-xs text-[#8a8a84]">
+                  <span className="block truncate text-xs text-mute">
                     {fmt(row.createdAt)} · {[row.service, row.budget].filter(Boolean).join(" · ")}
                   </span>
                 </button>
                 <a
                   href={`mailto:${row.email}`}
-                  className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-[#D6FF4B] hover:text-[#F4F2EE]"
+                  className="cap"
                 >
                   Reply
                 </a>
                 <button
                   onClick={() => setRead(row, !row.read)}
-                  className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-[#D6FF4B] hover:text-[#F4F2EE]"
+                  className="cap"
                 >
                   {row.read ? "Mark unread" : "Mark read"}
                 </button>
                 <button
                   onClick={() => remove(row)}
-                  className="border border-[#2a2a27] px-2 py-1 text-[10px] uppercase tracking-[0.14em] text-[#8a8a84] hover:border-red-500 hover:text-red-400"
+                  className="cap cap-bad"
                 >
                   Delete
                 </button>
               </div>
               {open === row.id && (
-                <div className="border-t border-[#2a2a27] px-10 py-5 text-sm">
-                  <p className="mb-3 text-[#8a8a84]">{row.email}</p>
+                <div className="border-t-2 border-line px-10 py-5 text-base">
+                  <p className="mb-3 text-mute">{row.email}</p>
                   <p className="whitespace-pre-wrap leading-relaxed">{row.message}</p>
                 </div>
               )}
             </div>
           ))}
           {rows.length === 0 && (
-            <p className="bg-[#111110] px-4 py-8 text-center text-[#8a8a84]">
+            <p className="px-4 py-10 text-center text-mute">
               No enquiries yet. They&apos;ll appear here when someone uses the contact form.
             </p>
           )}

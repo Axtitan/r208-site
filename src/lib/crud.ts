@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { isAdmin, unauthorized } from "@/lib/auth";
-import { isSafeUrl } from "@/lib/render";
+import { isSafeUrl } from "@/site/site";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 
 /* Generic admin CRUD for simple collections (services, testimonials, posts).
