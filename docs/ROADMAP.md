@@ -45,7 +45,6 @@ password. Visitors have no accounts, nothing is sold, and no AI answers anybody.
 | Email for new messages | `RESEND_API_KEY`, `CONTACT_NOTIFY_EMAIL` in Vercel, and the domain verified at Resend | Until then messages only wait in the admin |
 | Visitor counts | Switch on Web Analytics in Vercel, then `SITE_ANALYTICS=1` | No cookies involved |
 | Test copy with a database | A second Neon branch, then `STAGING_DATABASE_URL` for Preview | Previews never use the live database; without this they show sample content |
-| Next.js 16.4.6 | `npm install next@16.4.6` | Closes a known problem of moderate severity in the version in use |
 | Vercel plan | Vercel → Billing | The free plan does not allow commercial use |
 
 ## Does not apply now, and when it would
@@ -61,6 +60,5 @@ password. Visitors have no accounts, nothing is sold, and no AI answers anybody.
 ## Next
 
 1. The first table's gaps: two-step sign-in, spend cap, email for messages.
-2. Next.js 16.4.6.
-3. An account for each person on the team instead of one shared password.
-4. Uploaded files out of the database and into file storage, once there are more than a few dozen.
+2. An account for each person on the team instead of one shared password.
+3. Uploaded files out of the database and into file storage, once there are more than a few dozen.

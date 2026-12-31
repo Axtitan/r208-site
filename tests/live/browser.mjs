@@ -9,6 +9,7 @@ import path from "node:path";
 const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(new URL(BASE).hostname);
 const SLOW = Number(process.env.SLOW || 1); // a computer without a graphics card needs more patience
+const WEAK = Number(process.env.WEAK || 0); // WEAK=4 SLOW=4: as if this were a computer four times slower, without a graphics card
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const exe = [process.env.CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find((f) => f && existsSync(f));
 if (!exe) throw new Error("No Chrome or Edge found. Set CHROME to its path.");
@@ -17,7 +18,7 @@ const SIZES = { desktop: [1366, 768], tablet: [820, 1180], phone: [390, 844] };
 async function browser(size) {
   const phone = size !== "desktop"; // a finger instead of a mouse
   const dir = mkdtempSync(path.join(os.tmpdir(), "r208-test-"));
-  const app = spawn(exe, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir, "--mute-audio", "--no-first-run", ...(process.env.CI ? ["--no-sandbox", "--enable-unsafe-swiftshader"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const app = spawn(exe, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir, "--mute-audio", "--no-first-run", ...(process.env.CI ? ["--no-sandbox", "--enable-unsafe-swiftshader"] : []), ...(WEAK ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const port = await new Promise((ok, no) => {
     let s = "";
     app.stderr.on("data", (d) => { s += d; const m = s.match(/127\.0\.0\.1:(\d+)/); if (m) ok(m[1]); });
@@ -44,6 +45,7 @@ async function browser(size) {
   const [width, height] = SIZES[size];
   await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: phone });
   if (phone) await b.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  if (WEAK) await b.send("Emulation.setCPUThrottlingRate", { rate: WEAK });
   b.run = async (code) => {
     const r = await b.send("Runtime.evaluate", { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
@@ -216,6 +218,57 @@ const tests = {
     check(!b.errors.length, b.errors.join(" | "));
   },
 
+  async "Enter opens the service that is shown"(b, phone) {
+    if (phone) return "skipped";
+    const at = async (go) => {
+      await b.open("/");
+      if (await b.run("return !!document.querySelector('.nogl')")) return;
+      await wait(2300);
+      await b.run("scrollTo({top:document.querySelector('[data-s=services]').getBoundingClientRect().top+scrollY+innerHeight*1.6,behavior:'instant'})");
+      await wait(1300);
+      await go();
+    };
+    const enter = async () => { for (const type of ["keyDown", "keyUp"]) await b.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) }); };
+    const click = async (sel) => { const c = await b.middle(sel); for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: c.x, y: c.y, button: "left", clickCount: 1 }); };
+    const lands = async (path, what) => { await enter(); await b.until(`location.pathname==='${path}'`, `${what}, then Enter: ${path}`, 6000); };
+    await at(async () => { await lands("/service-copywriting", "scrolling to the first service"); });
+    await at(async () => { await click('.rail button[data-i="4"]'); await wait(1700); await lands("/service-video-editing", "clicking V"); });
+    await at(async () => { await click(".sun"); await wait(700); await lands("/service-copywriting", "clicking the theme button"); });
+    /* pressed while the page is still on its way, it must not open whatever is passing by */
+    await at(async () => { await b.key("w"); await wait(350); await lands("/service-web-design-development", "pressing W"); });
+    await at(async () => { await b.run(`document.querySelector('.rail [aria-current=true]').focus()`); await lands("/service-copywriting", "Tab to the chosen letter"); });
+    check(!b.errors.length, b.errors.join(" | "));
+  },
+
+  async "in the phone menu the sound choice stands apart, and closing gives the page back"(b, phone) {
+    if (!phone) return "skipped";
+    await b.open("/about");
+    await wait(900);
+    await b.run("document.querySelector('#mb').click()");
+    await b.until("document.querySelector('#sheet.set')", "the menu to settle", 4000);
+    /* a tablet has room for the sound button in the bar, so its menu holds only places to go */
+    const tray = await b.run("return !!document.querySelector('.sheet #kit')");
+    check(await b.run("return document.querySelector('#view').inert"), "the page behind the open menu can still be reached");
+    if (!tray) check(await b.run("const e=document.querySelector('.sheet .extra');return !e.offsetHeight"), "the menu shows an empty tray");
+    if (tray) {
+      const look = await b.run(`const bg=s=>getComputedStyle(document.querySelector(s)).backgroundColor,tray=document.querySelector('.sheet .extra').getBoundingClientRect(),last=document.querySelector('.sheet nav a:last-child').getBoundingClientRect();
+        return {title:document.querySelector('.sheet .kd').innerText,tray:bg('.sheet .extra'),place:bg('.sheet nav a:not([aria-current])'),gap:tray.top-last.bottom}`);
+      check(/Key sound/.test(look.title), "the sound choice has no name");
+      check(look.tray !== look.place && look.gap >= 16, `the sound choice looks like a menu item (${JSON.stringify(look)})`);
+      for (const k of ["mechanical", "mushy", "off", "creamy"]) {
+        await b.run(`document.querySelector('#kit [data-k=${k}]').click()`);
+        await wait(550);
+        const s = await b.run(`const e=document.querySelector('#kit [data-k=${k}]'),r=document.createRange();r.selectNodeContents(e.querySelector('b'));return {on:e.getAttribute('aria-checked'),kept:localStorage.getItem('r208-sound'),air:e.offsetWidth-r.getBoundingClientRect().width,cap:getComputedStyle(e,'::before').opacity}`);
+        check(s.on === "true" && s.kept === k && s.cap === "1", `${k} was not chosen (${JSON.stringify(s)})`);
+        check(s.air >= 10, `the word ${k} is too wide for its key`);
+      }
+    }
+    await b.run("document.querySelector('#mb').click()");
+    await wait(700);
+    check(await b.run("return !document.querySelector('#view').inert&&!R208.quiet&&!document.documentElement.classList.contains('still')&&getComputedStyle(document.querySelector('#sheet')).visibility==='hidden'"), "the page is still held after closing the menu");
+    check(!b.errors.length, b.errors.join(" | "));
+  },
+
   async "the sound menu works and is remembered"(b) {
     await b.open("/services");
     for (const k of ["mechanical", "mushy", "off", "creamy"]) {
@@ -235,7 +288,11 @@ const tests = {
     try {
       for (const at of ["/service-web-design-development", "/service-copywriting"]) {
         await b.open(at);
-        if (await b.run("return !window.R208_PART&&!!document.querySelector('.nogl')")) return "skipped";
+        /* without a graphics card the site shows a picture instead, on purpose */
+        if (await b.run("const g=document.createElement('canvas').getContext('webgl'),e=g&&g.getExtension('WEBGL_debug_renderer_info');return !g||/swiftshader|llvmpipe|softpipe|basic render|software/i.test(e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):'')")) {
+          check(await b.run("return !!document.querySelector('.spin').offsetHeight&&!document.querySelector('.spin.live')"), `${at}: neither the object nor its picture is there`);
+          return "skipped";
+        }
         await b.until("window.R208_PART", "the object");
         await wait(1500);
         const c = await b.middle(".spin"), way = () => b.run("return R208_PART.state().y");
@@ -257,6 +314,8 @@ const tests = {
       await b.open("/room");
       await b.until("document.querySelector('.room3d')?.contentWindow.R208_ROOM||document.querySelector('.room3d')?.contentWindow.document.querySelector('#stage .none,.nogl')", "the Room", 30000);
       const room = (code) => b.run(`const w=document.querySelector('.room3d').contentWindow,d=w.document;${code}`);
+      /* looks again and again instead of once: a slow computer answers later, not never */
+      const comes = async (code, ms) => { for (const end = Date.now() + ms * SLOW; Date.now() < end; await wait(80)) if (await room(code)) return true; return false; };
       if (!(await room("return !!w.R208_ROOM"))) return "skipped";
       await wait(600);
       const people = await room("return d.querySelectorAll('#roster button').length"), zones = await room("return d.querySelectorAll('.zone').length");
@@ -265,24 +324,23 @@ const tests = {
       const games = [];
       for (let i = 0; i < people; i++) {
         await room(`d.querySelectorAll('#roster button')[${i}].click()`);
-        await wait(350);
+        await comes("return !d.querySelector('#card').hidden&&!!d.querySelector('#cTitle').textContent", 1500);
+        await wait(250);
         const c = await room("return {open:!d.querySelector('#card').hidden,name:d.querySelector('#cTitle').textContent,play:!d.querySelector('#cPlay').hidden}");
         check(c.open && c.name, `person ${i + 1} opened no card`);
         if (!c.play) continue;
         const before = await room("return [...d.querySelectorAll('.bubble')].map(x=>x.textContent).join('|')+d.querySelector('#toast').textContent");
         await room("d.querySelector('#cPlay').click()");
-        await wait(1500);
-        const on = await room("return !d.querySelector('#play').hidden&&d.querySelector('#play').getClientRects().length>0");
         /* some answer in words instead of with a game */
-        const said = on || (await room("return [...d.querySelectorAll('.bubble')].map(x=>x.textContent).join('|')+d.querySelector('#toast').textContent")) !== before;
+        const said = await comes(`return !d.querySelector('#play').hidden&&d.querySelector('#play').getClientRects().length>0||[...d.querySelectorAll('.bubble')].map(x=>x.textContent).join('|')+d.querySelector('#toast').textContent!==${JSON.stringify(before)}`, 4000);
+        await wait(400);
         games.push(`${c.name}${said ? "" : " (nothing happened)"}`);
         await room("d.querySelector('#pExit').click()");
         await wait(250);
       }
       check(games.length === people && !games.some((g) => /nothing/.test(g)), "not everybody answered: " + games.join(", "));
       const was = await room("return d.querySelector('#stage canvas')&&w.R208_ROOM.renderer.info.render.frame");
-      await wait(600);
-      check((await room("return w.R208_ROOM.renderer.info.render.frame")) > was + 5, "the picture stands still");
+      check(await comes(`return w.R208_ROOM.renderer.info.render.frame>${was}+${SLOW > 1 ? 0 : 5}`, 3000), "the picture stands still");
       await b.press(".sun"); await wait(1600); await b.press(".sun"); await wait(300);
       check(!b.errors.length, b.errors.join(" | "));
     } finally { await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
@@ -327,8 +385,12 @@ const tests = {
     await b.open("/about");
     const was = await b.run("return document.documentElement.dataset.theme");
     await b.press(".sun");
+    await b.until(`document.documentElement.dataset.theme!=='${was}'`, "the theme to change", 3000);
     const now = await b.run("return document.documentElement.dataset.theme");
-    check(now !== was, "the theme did not change");
+    /* two quick clicks are two changes, also while the first one is still spreading */
+    await b.run("const s=document.querySelector('.sun');s.click();s.click()");
+    await wait(900);
+    check((await b.run("return document.documentElement.dataset.theme")) === now, "two quick clicks did not cancel out");
     await b.open("/services");
     check((await b.run("return document.documentElement.dataset.theme")) === now, "the theme was forgotten");
   },
@@ -370,7 +432,7 @@ await Promise.all(sizes.map(async (size) => {
     if (process.argv[3] && !new RegExp(process.argv[3]).test(name)) continue;
     const t = Date.now();
     try { const r = await run(b, size !== "desktop"); console.log(`${r === "skipped" ? "-" : "✔"} ${size}: ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
-    catch (e) { failed++; console.log(`✖ ${size}: ${name}\n    ${e.message}`); await b.send("Fetch.disable").catch(() => {}); }
+    catch (e) { failed++; console.log(`✖ ${size}: ${name}\n    ${e.message}`); if (process.env.GITHUB_ACTIONS) console.log(`::error title=${size}, ${name.replace(/[,:]/g, "")}::${e.message.replace(/\s+/g, " ")}`); await b.send("Fetch.disable").catch(() => {}); }
   }
   await b.close();
 }));

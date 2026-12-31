@@ -99,7 +99,7 @@ R208.part=(el,n)=>{st=st||build();if(!st)return false;const s=st,{gl,scene,cam,k
   kit.parts[n].parent.rotation.y=0;yaw=rest[1]+y+ly.x+Math.sin(clock*.47)*.17*a-(1-into.x)*1.5;turn.rotation.y=yaw;
   turn.position.y=(Math.sin(clock*.9)*.03*a+(1-into.x)*.5-push.x*.045)*r;turn.scale.setScalar((.7+.3*into.x)*(1-push.x*.045))};let yaw=0;
  const draw=()=>{pose();gl.render(scene,cam);s.force=false};
- const step=t=>{runs=false;if(!on||!c.isConnected||c.parentNode!==el||document.hidden)return;const gap=t-last,dt=clamp(gap/1000,0,.034);last=t;
+ const step=t=>{runs=false;if(!on||!c.isConnected||c.parentNode!==el||document.hidden)return;if(R208.quiet){setTimeout(poke,120);return}const gap=t-last,dt=clamp(gap/1000,0,.034);last=t;
   if(!go&&!R208Loader.busy())go=true;
   if(!calm){clock+=dt;to(into,go?1:0,dt);to(drift,held?0:1,dt);to(ly,lean[0]*.3,dt);to(lx,lean[1]*.16,dt);to(push,held&&!held.moved?1:0,dt);if(n===8)s.lost.step(dt);
    if(!held){free+=dt;

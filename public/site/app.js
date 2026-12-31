@@ -20,7 +20,11 @@ const theme=()=>root.dataset.theme==='dark'?'dark':'light',said=new Set();let sh
 const tell=()=>{const t=theme();all('.sun').forEach(b=>{b.setAttribute('aria-label',t==='dark'?'Switch to light mode':'Switch to dark mode');b.setAttribute('aria-pressed',t==='dark')});if(t===shown)return;shown=t;said.forEach(f=>f(t,from));from=null};
 new MutationObserver(tell).observe(root,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',e=>{if(!keep.get('r208-theme'))root.dataset.theme=e.matches?'dark':'light'});
-all('.sun').forEach(b=>b.addEventListener('click',e=>{from=e.detail?[e.clientX,e.clientY]:null;const t=theme()==='dark'?'light':'dark';keep.set('r208-theme',t);root.dataset.theme=t}));tell();
+let next='';all('.sun').forEach(b=>b.addEventListener('click',e=>{from=e.detail?[e.clientX,e.clientY]:null;const t=(next||theme())==='dark'?'light':'dark',set=()=>{next='';keep.set('r208-theme',t);root.dataset.theme=t};next=t;
+ /* the new colours spread from the button. The wall of keys on the home page does that by itself, and the Room has its own light */
+ if(!doc.startViewTransition||calm||here==='room'||sheet.classList.contains('open')||doc.querySelector('.onwall,.lite'))return set();
+ const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,far=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))+20,at=`at ${x}px ${y}px`;
+ const v=doc.startViewTransition(set);v.ready.then(()=>root.animate({clipPath:[`circle(0px ${at})`,`circle(${far}px ${at})`]},{duration:650,easing:'cubic-bezier(.45,.05,.2,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{})}));tell();
 
 /* ================= key sounds ================= */
 /* ---------- three switches, made from scratch: no recordings ---------- */
@@ -50,7 +54,7 @@ for(const n of ['pointerdown','pointerup','keydown'])addEventListener(n,e=>{if(n
 const hit=(down,vol=1,pan=0,contact=0)=>{if(kind==='off'||!ac||vol<=0||!navigator.userActivation?.hasBeenActive&&navigator.userActivation)return;try{const w=down?'down':'up',s=ac.createBufferSource(),g=ac.createGain();let i=Math.floor(Math.random()*(TAKES-1));if(i>=heard%TAKES)i++;heard=i;s.buffer=take(kind,w,i%TAKES);g.gain.value=vol;s.connect(g);let o=g;if(pan&&ac.createStereoPanner){o=ac.createStereoPanner();o.pan.value=clamp(pan,-.6,.6);g.connect(o)}o.connect(ac.destination);const wait=Math.max(0,contact-KIT[kind][w].lead/1000-(ac.outputLatency||ac.baseLatency||0));s.start(ac.currentTime+wait);}catch(e){}};
 
 const kit=all('#kit button'),box=$('snd'),shutKit=()=>{box.classList.remove('open');$('sb').setAttribute('aria-expanded',false)};
-const setKind=(k,play)=>{kind=k;keep.set('r208-sound',k);$('sn').textContent=k==='off'?'Off':k[0].toUpperCase()+k.slice(1);box.classList.toggle('mute',k==='off');kit.forEach(b=>{const on=b.dataset.k===k;b.setAttribute('aria-checked',on);b.tabIndex=on?0:-1});if(play){wakeSound();if(k!=='off')R208.demo()}};
+const setKind=(k,play)=>{const was=kit.find(b=>b.dataset.k===kind);kind=k;keep.set('r208-sound',k);$('sn').textContent=k==='off'?'Off':k[0].toUpperCase()+k.slice(1);box.classList.toggle('mute',k==='off');kit.forEach(b=>{const on=b.dataset.k===k;b.setAttribute('aria-checked',on);b.tabIndex=on?0:-1;if(on){$('sd').textContent=b.querySelector('small').textContent;if(play&&VP.m&&!calm){if(was!==b)b.animate([{transform:`translateX(${was.offsetLeft-b.offsetLeft}px) scaleX(${was.offsetWidth/b.offsetWidth})`},{transform:'none'}],{duration:480,easing:'cubic-bezier(.25,1.15,.4,1)',pseudoElement:'::before'});b.querySelector('.wv').animate([{transform:'scaleY(.35)'},{transform:'scaleY(1.4)',offset:.3},{transform:'scaleY(.8)',offset:.6},{transform:'none'}],{duration:460,easing:'ease-out'})}}});if(play){wakeSound();if(k!=='off')R208.demo()}};
 $('sb').onclick=()=>{const o=box.classList.toggle('open');$('sb').setAttribute('aria-expanded',o);if(o)kit.find(b=>b.tabIndex===0).focus({preventScroll:true,focusVisible:false})};
 kit.forEach((b,i)=>{b.onclick=()=>setKind(b.dataset.k,1);b.onkeydown=e=>{const d={ArrowDown:1,ArrowRight:1,ArrowUp:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();const n=kit[(i+d+4)%4];n.focus();setKind(n.dataset.k,1)}}});
 addEventListener('pointerdown',e=>{if(!e.target.closest('#snd'))shutKit()});
@@ -61,7 +65,11 @@ const CAPS='.btn,.key,.dots button,.rail button,.tile,.pick label';
 addEventListener('pointerdown',e=>{if(!e.button&&e.target.closest(CAPS)&&e.pointerType==='mouse')hit(1,.45)});addEventListener('pointerup',e=>{if(!e.button&&e.target.closest(CAPS))e.pointerType==='mouse'?hit(0,.45):(hit(1,.45),setTimeout(()=>hit(0,.45),70))});
 
 /* ================= menu ================= */
-const sheet=$('sheet'),mb=$('mb'),openMenu=o=>{sheet.classList.toggle('open',o);mb.setAttribute('aria-expanded',o);root.classList.toggle('still',o);all('#view,.foot').forEach(x=>x.inert=o);if(o)sheet.querySelector('a').focus({preventScroll:true,focusVisible:false})};
+/* the movement comes first: everything that makes the browser look at the whole page again waits until the cover is in place, and the 3D under it rests */
+const sheet=$('sheet'),mb=$('mb');let menuT=0;const openMenu=(o,now)=>{if(o===sheet.classList.contains('open'))return;clearTimeout(menuT);const hush=q=>{R208.quiet=q;frame()?.contentWindow.postMessage({r208quiet:q},'*')};if(o)hush(true);
+ sheet.classList.remove('set');sheet.classList.toggle('open',o);mb.setAttribute('aria-expanded',o);
+ const rest=()=>{root.classList.toggle('still',o);all('#view,.foot').forEach(x=>x.inert=o);sheet.classList.toggle('set',o);if(!o)hush(false)};if(now||calm)rest();else menuT=setTimeout(rest,o?820:440);
+ if(o)sheet.querySelector('a').focus({preventScroll:true,focusVisible:false})};
 mb.onclick=()=>openMenu(!sheet.classList.contains('open'));
 addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(box.classList.contains('open')){shutKit();$('sb').focus()}if(sheet.classList.contains('open')){openMenu(false);mb.focus()}});
 /* the sound choice sits in the bar on a wide screen and in the menu on a phone */
@@ -79,7 +87,7 @@ const get=n=>got[n]||(got[n]=fetch(fileOf(n)).then(r=>{if(!r.ok)throw new Error(
 script=s=>new Promise((ok,no)=>{const e=doc.createElement('script');e.src=(LIVE?AT:BASE)+s+V;e.onload=ok;e.onerror=no;doc.head.append(e)});
 const mark=()=>all('header nav a,.sheet nav a').forEach(a=>{const n=nameOf(a.href),on=n===here||n!=='home'&&(here.startsWith('project-')&&n==='projects'||here.startsWith('service-')&&n==='services'||here.startsWith('journal-')&&n==='journal');a.toggleAttribute('aria-current',on);if(on)a.setAttribute('aria-current',n===here?'page':'true')});
 const places={};
-const show=(n,d,y)=>{places[here]=scrollY;openMenu(false);
+const show=(n,d,y)=>{places[here]=scrollY;openMenu(false,1);
  if(at.dataset.page==='home'){home=at;R208.homeOff?.();home.remove()}else at.remove();
  at=n==='home'&&home?home:doc.importNode(d.getElementById('view'),true);doc.querySelector('.foot').before(at);
  here=n;about(d||home._d);root.dataset.page=n;mark();scrollTo({top:y||0,behavior:'instant'});
@@ -123,7 +131,11 @@ const stack=el=>{const parts=all('.st img',el),rows=all('.row',el);let now=-1;co
  rows.forEach((r,i)=>{r.addEventListener('pointerenter',e=>e.pointerType==='mouse'&&pick(i));r.addEventListener('focus',()=>pick(i))});parts.forEach((p,i)=>{p.addEventListener('pointerenter',()=>pick(i));p.addEventListener('click',()=>rows[i].click())});
  if(matchMedia('(hover:none)').matches){const o=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting)pick(rows.indexOf(e.target))}),{rootMargin:'-46% 0px -46% 0px'});rows.forEach(r=>o.observe(r))}else pick(0)};
 /* the team: one card open at a time */
-const crew=el=>{const cards=all('details',el);cards.forEach(c=>c.addEventListener('toggle',()=>{if(c.open){hit(1,.4);cards.forEach(x=>{if(x!==c)x.open=false})}}))};
+/* one card open at a time. The others glide to their new places, and the opened one unfolds from where it stood */
+const crew=el=>{const cards=all('details',el),OUT='cubic-bezier(.16,1,.3,1)',near=r=>r.bottom>-300&&r.top<innerHeight+300;cards.forEach(c=>c.querySelector('summary').addEventListener('click',e=>{e.preventDefault();const o=!c.open,was=cards.map(x=>x.getBoundingClientRect());hit(o?1:0,.4);cards.forEach(x=>x.open=o&&x===c);
+ const top=c.getBoundingClientRect().top;if(top<84||top>innerHeight-220)scrollBy({top:top-Math.max(96,Math.min(was[cards.indexOf(c)].top,innerHeight*.3)),behavior:'instant'});if(calm)return;
+ cards.forEach((x,i)=>{const a=was[i],r=x.getBoundingClientRect(),w=r.width-a.width,h=r.height-a.height;if(!near(a)&&!near(r))return;const big=x===c&&o,from={transform:`translate(${a.left-r.left}px,${a.top-r.top}px)`},to={transform:'none'};if(big){from.clipPath=`inset(0 ${Math.max(0,w)}px ${Math.max(0,h)-12}px 0 round 20px)`;to.clipPath='inset(0 0 -12px 0 round 20px)'}
+  x.animate([from,to],{duration:big?560:480,easing:OUT});if(big){[x.querySelector('.nm'),...x.querySelectorAll('.more>*')].forEach((m,j)=>m.animate([{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}],{duration:520,delay:90+j*45,easing:OUT,fill:'backwards'}))}})}))};
 /* films only load when they are asked for */
 const reel=el=>{const v=el.querySelector('video'),b=el.querySelector('button');if(v)b.onclick=()=>{b.remove();v.controls=true;v.play().catch(()=>{})}};
 /* the message: pick what it is about, write it, send it. Only the real site has somewhere to send it to */
@@ -143,9 +155,13 @@ const R208=window.R208={forms,AT,$,all,calm,clamp,mix,ease,SP,to,split,seen,swap
 const typing=e=>{const t=e.target;return e.metaKey||e.ctrlKey||e.altKey||e.isComposing||t.isContentEditable||/^(TEXTAREA|SELECT)$/.test(t.tagName)||t.tagName==='INPUT'&&!/checkbox|radio/.test(t.type)};
 const onScreen=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.bottom>70&&r.top<innerHeight-10&&s.visibility!=='hidden'&&!el.closest('.off,[hidden],[inert]')?Math.abs(r.top+r.height/2-innerHeight/2)+1:0};
 const push=(el,quiet)=>{wakeSound();el.classList.add('down');if(!quiet)hit(1,.7);setTimeout(()=>{el.classList.remove('down');if(!quiet)hit(0,.7)},110);setTimeout(()=>{const i=el.querySelector('input');(i||el).click()},60)};
+/* a button that was clicked with the mouse lets go of the keyboard again, so that Enter and the space bar mean the page and not that button once more */
+doc.addEventListener('click',e=>{if(e.detail)e.target.closest?.('.rail button,.dots button,.lab,.sun,#shut')?.blur()});
 const word='r208';let spelt='';
 addEventListener('keydown',e=>{if(e.repeat||here==='room'||typing(e)||sheet.classList.contains('open')||box.contains(e.target))return;
- const k=e.key.toLowerCase(),busy=e.target.closest?.('a,button,summary,input');
+ const k=e.key.toLowerCase();let busy=e.target.closest?.('a,button,summary,input');
+ /* Tab, then Enter: a letter that is already chosen opens its service instead of being chosen again */
+ if(k==='enter'&&here==='home'&&busy?.matches('.rail [aria-current=true]')&&R208.homeKey){e.preventDefault();busy=null}
  if(k==='enter'||k===' '){if(busy){if(busy.matches('.btn,.key,.dots button,.rail button')){wakeSound();hit(1,.6);setTimeout(()=>hit(0,.6),90)}return}if(k===' ')return}
  if(k.length>1&&k!=='enter'||R208Loader.busy())return;
  /* R, 2, 0, 8 press the four keys of the logo, and spelling the name goes home */

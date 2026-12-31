@@ -1268,8 +1268,10 @@ function camGrip(f, hold){
   for (const [s,S] of [[1,'L'],[-1,'R']]){ rcam.cam.localToWorld(v3.set(s*.075, -.012, -.004));
     f.t.reach(S, v3, hold, rt.clone().multiplyScalar(s).addScaledVector(up, -1.2), fw.clone().addScaledVector(rt, -s*.3), rt.clone().multiplyScalar(-s)); }
 }
+/* the site's menu lies over the Room: nothing to see, so nothing is drawn */
+let hushed = false; addEventListener('message', e => { if (e.source === parent && e.data && 'r208quiet' in e.data) hushed = !!e.data.r208quiet; });
 function animate(tick){
-  requestAnimationFrame(animate); if (!pace.due(tick)) return; const t0 = performance.now();
+  requestAnimationFrame(animate); if (hushed || !pace.due(tick)) return; const t0 = performance.now();
   const raw = clk.getDelta();
   const dt = Math.min(raw, .05) * SPEED;
   runCtl.update(Math.min(raw, .05));   // the game runs at real speed, even with reduced motion

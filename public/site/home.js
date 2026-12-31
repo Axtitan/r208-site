@@ -37,7 +37,7 @@ let fine=!!LEVELS[level][0];const sharp=()=>Math.min(devicePixelRatio||1,LEVELS[
 /* a wheel is smoothed here only. A sleeping Lenis swallows every wheel and two-finger scroll, so it is taken apart when another page is opened */
 const smoothing=()=>calm||!window.Lenis||level>2||matchMedia('(pointer:coarse)').matches?null:new Lenis({lerp:.14});let lenis=smoothing();
 /* a jump to another part of the page. Any touch of the visitor's own ends it */
-let trip=0,trips=0;const halt=()=>{trip++;trips=0},goto=(y,d=1.3)=>{y=clamp(y,0,document.documentElement.scrollHeight-VP.h);if(calm)return scrollTo(0,y);trips=performance.now()+d*1000+60;if(lenis)return lenis.scrollTo(y,{duration:d});const me=++trip,a=scrollY,t0=performance.now(),go=t=>{if(me!==trip)return;const k=clamp((t-t0)/(d*1000));scrollTo({top:a+(y-a)*(1-(1-k)**4),behavior:'instant'});if(k<1)requestAnimationFrame(go)};requestAnimationFrame(go)};
+let trip=0,trips=0,aimP=[-1,0];const halt=()=>{trip++;trips=0},goto=(y,d=1.3)=>{aimP[1]=0;y=clamp(y,0,document.documentElement.scrollHeight-VP.h);if(calm)return scrollTo(0,y);trips=performance.now()+d*1000+60;if(lenis)return lenis.scrollTo(y,{duration:d});const me=++trip,a=scrollY,t0=performance.now(),go=t=>{if(me!==trip)return;const k=clamp((t-t0)/(d*1000));scrollTo({top:a+(y-a)*(1-(1-k)**4),behavior:'instant'});if(k<1)requestAnimationFrame(go)};requestAnimationFrame(go)};
 for(const t of ['wheel','touchstart'])on(t,halt,{passive:true});
 all('a[href^="#"]').forEach(a=>a.addEventListener('click',e=>{const t=view.querySelector('[data-s="'+a.hash.slice(1)+'"]');if(t){e.preventDefault();goto(plan[t.dataset.s].t)}}));
 /* with no graphics card at all, or one that could not keep up last time, the page is told in pictures instead */
@@ -275,13 +275,16 @@ for(const t of ['touchstart','touchend','touchcancel'])on(t,e=>{fingers=e.touche
 const rest=()=>{const now=performance.now();if(Math.abs(sy-movedY)>.6){movedY=sy;movedAt=now;rested=false}if(calm||rested||drag||fingers||sec!=='work'||now<trips||now-wheelAt<110||!lenis&&now-movedAt<110)return;
  const y=lenis?lenis.targetScroll:sy,a=workY(0),b=workY(ENDW);if(y<=a+2||y>=b-2)return;const h=STEP*VP.h,r=(y-a)/h,i=Math.round(r),n=way>0?Math.ceil(r-30/h):Math.floor(r+30/h);rested=true;if(Math.abs(y-workY(i))<=3)return;aimW=n;trips=now+700;
  if(lenis)lenis.scrollTo(workY(n),{programmatic:false,lerp:.11});else goto(workY(n),.5)};
-const P0=.19,PS=.1,toPart=i=>{{const y=spotIn('services',P0+(i+.5)*PS);goto(y,clamp(.9+Math.abs(y-scrollY)/VP.h*.16,1.1,2.1))}},pick=i=>{hit(1,.8);cue(.085,()=>hit(0,.8));rig[i].hv.v+=9;toPart(i)};
+const P0=.19,PS=.1,toPart=i=>{const y=spotIn('services',P0+(i+.5)*PS),d=clamp(.9+Math.abs(y-scrollY)/VP.h*.16,1.1,2.1);goto(y,d);aimP=[i,performance.now()+d*1000]},
+/* Enter opens the service that is shown. On the way to one it is the one that was asked for, and before any is picked it is the list of all eight */
+allServ=$('cl').getAttribute('href'),going=()=>trips&&performance.now()<aimP[1],openPart=()=>{const i=going()?aimP[0]:$('cap').classList.contains('off')?-1:part,l=$('cl'),to=i<0?allServ:D.serv[D.part[i][0]][4];hit(1,.8);l.classList.add('down');if(i>=0)rig[i].hv.v+=9;cue(.1,()=>{hit(0,.8);l.classList.remove('down')});cue(.17,()=>{l.href=to;l.click()})},pick=i=>{hit(1,.8);cue(.085,()=>hit(0,.8));rig[i].hv.v+=9;toPart(i)};
 all('#rail button').forEach(b=>b.onclick=()=>toPart(+b.dataset.i));labs.forEach((b,i)=>{b.onclick=()=>pick(i);b.onfocus=()=>hov={...hov,p:i};b.onblur=()=>hov={...hov,p:-1}});dots.forEach((b,i)=>b.onclick=()=>toWork(i));
 on('keydown',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;if(sec==='work'&&/Arrow(Left|Right)/.test(e.key))toWork((performance.now()<trips?aimW:work)+(e.key==='ArrowRight'?1:-1))});
 /* a key on a real keyboard: a service by its letter from anywhere on the page, a project by its number, and R, 2, 0 and 8 where those keys stand */
 R208.goto=goto;R208.homeKey=k=>{touched=clock;const i=D.part.findIndex(p=>D.serv[p[0]][0].toLowerCase()===k),r='r20'.indexOf(k);
  if(sec==='work'&&/^[1-9]$/.test(k)&&+k<=ENDW+1){const b=dots[k-1];b.classList.add('down');hit(1,.7);cue(.1,()=>{b.classList.remove('down');hit(0,.7)});toWork(k-1);return true}
  if(k==='enter'&&sec==='work'&&wk.visible){keys[work].userData.push.v+=9;hit(1);cue(.085,()=>hit(0));cue(.16,()=>$('wl').click());return true}
+ if(k==='enter'&&(sec==='services'||going())){openPart();return true}
  if(k==='8'&&sw.visible){if(held){setOpen(false);return true}want=1;sync(1);cue(.09,()=>{want=0;sync(1)});if(sec==='contact')cue(.22,()=>$('go').click());return true}
  if(r>=0&&row[r].visible){dropKey(r,1);cue(.09,()=>dropKey(r,0));return true}
  if(i>=0){pick(i);return true}return false};
@@ -294,7 +297,7 @@ let gut=0;const edge=()=>(VP.w/2-gut-54)*10/VP.h,gauge=()=>gut=parseFloat(getCom
 /* are the parts far enough from each other to be picked one by one? */
 const loose=()=>sec==='hero'?pullS.x>.6:sec==='services'&&rig[0].ex.x>.6;
 const tipText=$('tip');let tipShut='';const setOpen=(v,quiet)=>{if(v===held&&pull===(v?1:0))return;held=v;pull=v?1:0;touched=clock;tipShut=tipShut||tipText.textContent;tipText.textContent=v?(matchMedia('(pointer:coarse)').matches?D.say.openTouch:D.say.open):tipShut;$('shut').hidden=!v;if(!quiet&&!v)hit(1,.5)};$('shut').onclick=()=>setOpen(false);
-on('keydown',e=>{if(e.key==='Escape'&&held)setOpen(false)});
+on('keydown',e=>{if(e.key==='Escape'&&held)setOpen(false)});for(const n of ['wheel','touchmove'])on(n,()=>aimP[1]=0,{passive:true});
 /* where the stack stands when it is open: the same place in the hero and in the services, so one runs into the other */
 const openAt=m=>{const ov=m?.54:.67*clamp(VP.h/880,.84,1);return{s:ov,x:m?-.8:vis()*(fit()<1?.07:.14),y:-1.350*ov+(m?.95:-.25),rx:.36}};
 const hopAt=()=>.9*glide((S-.46)/.22)*(1-glide((S-.8)/.15)),glide=v=>{v=clamp(v);return v*v*v*(v*(v*6-15)+10)};
@@ -344,7 +347,7 @@ const onKey=()=>calm&&WALL?S>=.45:!low;
 draw=()=>{const w=WALL&&S<.62&&!(calm&&S>=.45);gl.setClearColor(w?WALL.ground:0,w?1:0);gl.clear();if(w)gl.render(WALL.scene,WALL.cam);if(onKey()){if(w)gl.clearDepth();gl.render(scene,cam)}};
 /* frames that come late make the picture simpler, one step at a time; if that does not help, it was not the picture */
 let avg=12,frames=0,tried=0;const watch=gap=>{if(gap>400||clock<3||WALL&&WALL.film())return;if(level>=4&&avg>75&&frames>40)try{sessionStorage.setItem('r208-flat','1')}catch(e){}avg+=(gap-avg)*.05;if(++frames<50||avg<21.5||level>=4||tried>2||level===3&&avg<34)return;const was=avg;frames=0;let l=level;do l++;while(l<4&&LEVELS[l][0]===LEVELS[level][0]&&Math.min(devicePixelRatio,LEVELS[l][1])===sharp());if(l===4&&was<34)return;level=l;if(!LEVELS[l][0])cheapen();gl.setPixelRatio(sharp());size();avg=16;if(watch.was&&was>watch.was*.92)tried++;else tried=0;watch.was=was;try{sessionStorage.setItem('r208-level',level)}catch(e){}};
-let drew=false;const frame=now=>{raf=requestAnimationFrame(frame);if(lenis)lenis.raf(now);if(document.hidden){last=now;return}const gap=now-last,dt=clamp(gap/1000,0,.036);last=now;clock+=dt;if(drew)watch(gap);if(queue.length)gl.initTexture(queue.shift());
+let drew=false;const frame=now=>{raf=requestAnimationFrame(frame);if(lenis&&!R208.quiet)lenis.raf(now);if(document.hidden||R208.quiet){last=now;return}const gap=now-last,dt=clamp(gap/1000,0,.036);last=now;clock+=dt;if(drew)watch(gap);if(queue.length)gl.initTexture(queue.shift());
  if(cues.length)for(const c of cues.filter(c=>c[0]<=clock)){cues.splice(cues.indexOf(c),1);c[1]()}
  sy=scrollY;if(Math.abs(sy-lastY)>1){way=sy>lastY?1:-1;lastY=sy}
  S=stage(dt);low=!!WALL&&S<SW&&!calm;if(S<.9&&held)setOpen(false,1);if((S<.3)!==onWall){onWall=S<.3;document.body.classList.toggle('onwall',onWall)}{const v=topOf('hero')<VP.h*(mob()?.13:.5);if(v!==said_){said_=v;$('key').classList.toggle('go',v)}}
