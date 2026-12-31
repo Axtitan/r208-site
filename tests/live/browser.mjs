@@ -10,6 +10,7 @@ const BASE = (process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, ""
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(new URL(BASE).hostname);
 const SLOW = Number(process.env.SLOW || 1); // a computer without a graphics card needs more patience
 const WEAK = Number(process.env.WEAK || 0); // WEAK=4 SLOW=4: as if this were a computer four times slower, without a graphics card
+const MOST = 60000 * (SLOW > 1 ? 5 : 3); // the longest one test may take
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const exe = [process.env.CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find((f) => f && existsSync(f));
 if (!exe) throw new Error("No Chrome or Edge found. Set CHROME to its path.");
@@ -43,7 +44,7 @@ async function browser(size) {
   on["Page.navigatedWithinDocument"] = (p) => b.seen.push(p.url);
   for (const m of ["Page", "Runtime", "Log", "Network"]) await b.send(m + ".enable");
   const [width, height] = SIZES[size];
-  await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: phone });
+  await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: SLOW > 1 ? 0.5 : 1, mobile: phone });
   if (phone) await b.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   if (WEAK) await b.send("Emulation.setCPUThrottlingRate", { rate: WEAK });
   b.run = async (code) => {
@@ -283,6 +284,25 @@ const tests = {
     check(!b.errors.length, b.errors.join(" | "));
   },
 
+  async "the key on the home page follows the scroll without a jump and stays inside the screen"(b) {
+    const { identifier } = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.R208_DEV=1" });
+    try {
+      await b.open("/");
+      if (await b.run("return !window.R208_3D")) return "skipped";
+      await wait(2500);
+      const [jump, at, side, where] = await b.run(`
+        const D=R208_3D,v=new D.THREE.Vector3(),H=innerHeight,W=innerWidth,T=9000,from=performance.now(),rows=[];let side=1e9,where='';
+        const edges=()=>{D.sw.updateMatrixWorld(true);for(const i of [1,7])D.parts[i].traverse(o=>{if(!o.isMesh||!o.visible)return;const p=o.geometry.attributes.position,st=Math.max(1,p.count/150|0);for(let k=0;k<p.count;k+=st){v.fromBufferAttribute(p,k).applyMatrix4(o.matrixWorld).project(D.cam);const x=(v.x+1)/2*W,y=(1-v.y)/2*D.gl.domElement.clientHeight;if(y<0||y>H)continue;const s=Math.min(x,W-x);if(s<side){side=s;where='part '+i+' at '+Math.round(scrollY)}}})};
+        return await new Promise(done=>{const f=()=>{const t=performance.now()-from;edges();rows.push([t,scrollY,-D.sw.position.y*H/10,D.sw.visible]);
+          if(t<T){scrollTo({top:H*9*t/T,behavior:'instant'});return requestAnimationFrame(f)}
+          let most=0,at=0,j=0;for(let i=0;i<rows.length;i++){while(rows[i][0]-rows[j][0]>160)j++;const a=rows[j],c=rows[i];if(c[0]-a[0]>90&&c[1]-a[1]>30&&a[3]&&c[3]){const r=Math.abs((c[2]-a[2])/(c[1]-a[1]));if(r>most){most=r;at=c[1]}}}
+          scrollTo(0,0);done([most,at,side,where])};f()})`);
+      check(jump < 3.6, `the key moved ${jump.toFixed(1)} times as fast as the page at ${Math.round(at)}`);
+      check(side > 4, `the key came to ${side.toFixed(0)} px from the side of the screen: ${where}`);
+    } finally { await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); }
+    check(!b.errors.length, b.errors.join(" | "));
+  },
+
   async "the object on a service page turns with a sideways drag and lets the page scroll"(b, phone) {
     const { identifier } = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.R208_DEV=1" });
     try {
@@ -321,8 +341,8 @@ const tests = {
       const people = await room("return d.querySelectorAll('#roster button').length"), zones = await room("return d.querySelectorAll('.zone').length");
       check(people === 11, `${people} people in the list, not 11`);
       for (let i = 0; i < zones; i++) { await room(`d.querySelectorAll('.zone')[${i}].click()`); await wait(180); }
-      const games = [];
-      for (let i = 0; i < people; i++) {
+      const games = [], asked = SLOW > 1 ? [0, 4, people - 1] : [...Array(people).keys()]; // drawing the Room without a graphics card takes very long
+      for (const i of asked) {
         await room(`d.querySelectorAll('#roster button')[${i}].click()`);
         await comes("return !d.querySelector('#card').hidden&&!!d.querySelector('#cTitle').textContent", 1500);
         await wait(250);
@@ -338,7 +358,7 @@ const tests = {
         await room("d.querySelector('#pExit').click()");
         await wait(250);
       }
-      check(games.length === people && !games.some((g) => /nothing/.test(g)), "not everybody answered: " + games.join(", "));
+      check(games.length === asked.length && !games.some((g) => /nothing/.test(g)), "not everybody answered: " + games.join(", "));
       const was = await room("return d.querySelector('#stage canvas')&&w.R208_ROOM.renderer.info.render.frame");
       check(await comes(`return w.R208_ROOM.renderer.info.render.frame>${was}+${SLOW > 1 ? 0 : 5}`, 3000), "the picture stands still");
       await b.press(".sun"); await wait(1600); await b.press(".sun"); await wait(300);
@@ -427,12 +447,15 @@ const tests = {
 const sizes = process.argv[2] ? [process.argv[2]] : Object.keys(SIZES);
 let failed = 0;
 await Promise.all(sizes.map(async (size) => {
-  const b = await browser(size);
+  let b = await browser(size);
   for (const [name, run] of Object.entries(tests)) {
     if (process.argv[3] && !new RegExp(process.argv[3]).test(name)) continue;
     const t = Date.now();
-    try { const r = await run(b, size !== "desktop"); console.log(`${r === "skipped" ? "-" : "✔"} ${size}: ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
-    catch (e) { failed++; console.log(`✖ ${size}: ${name}\n    ${e.message}`); if (process.env.GITHUB_ACTIONS) console.log(`::error title=${size}, ${name.replace(/[,:]/g, "")}::${e.message.replace(/\s+/g, " ")}`); await b.send("Fetch.disable").catch(() => {}); }
+    let late;
+    const limit = new Promise((_, no) => { late = setTimeout(() => no(new Error(`Not finished after ${MOST / 60000} minutes`)), MOST); });
+    try { const r = await Promise.race([run(b, size !== "desktop"), limit]); console.log(`${r === "skipped" ? "-" : "✔"} ${size}: ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
+    catch (e) { failed++; console.log(`✖ ${size}: ${name}\n    ${e.message}`); if (process.env.GITHUB_ACTIONS) console.log(`::error title=${size}, ${name.replace(/[,:]/g, "")}::${e.message.replace(/\s+/g, " ")}`); if (/^Not finished/.test(e.message)) { await b.close(); b = await browser(size); } else await b.send("Fetch.disable").catch(() => {}); }
+    finally { clearTimeout(late); }
   }
   await b.close();
 }));

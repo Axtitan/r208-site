@@ -30,7 +30,11 @@ jobs:
 
   site:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    # each screen size on a machine of its own, side by side
+    strategy:
+      fail-fast: false
+      matrix: { size: [desktop, tablet, phone] }
     services:
       postgres:
         image: postgres:17
@@ -58,14 +62,8 @@ jobs:
           for i in $(seq 1 60); do curl -fs "$BASE_URL/api/health" && exit 0; sleep 1; done
           cat site.log; exit 1
       - run: npm run test:api
-      - name: Use the site in a browser, at desktop size
-        run: npm run test:browser -- desktop
-        env: { SLOW: 4 }
-      - name: Use the site in a browser, at tablet size
-        run: npm run test:browser -- tablet
-        env: { SLOW: 4 }
-      - name: Use the site in a browser, at phone size
-        run: npm run test:browser -- phone
+      - name: Use the site in a browser, at ${{ matrix.size }} size
+        run: npm run test:browser -- ${{ matrix.size }}
         env: { SLOW: 4 }
       - if: failure()
         run: cat site.log

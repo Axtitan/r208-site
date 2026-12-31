@@ -6,7 +6,11 @@ const {capGeometry,AT,$,calm,clamp,mix,ease,SP,to,split,seen,swap,hit,theme,said
 let ON=true;const on=(t,f,o)=>addEventListener(t,e=>{if(ON)f(e)},o);
 const plan={};let sy=scrollY;const survey=()=>{if(!ON||!view.isConnected)return;sy=scrollY;all('main>section').forEach(s=>{const r=s.getBoundingClientRect();plan[s.dataset.s]={t:r.top+sy,h:r.height}});
  /* the last row of keys belongs in the gap between its heading and its links, however tall or wide the window is */
- const p=view.querySelector('[data-s=contact] .pin'),h=p.querySelector('h2'),l=p.querySelector('.low'),top=h.offsetTop+h.offsetHeight,gap=l.offsetTop-top,air=clamp(gap*.12,8,44),k=10/VP.h,m=VP.w<760;lastRow.w=Math.max(1,Math.min(10*VP.w/VP.h*(m?.94:.8),12,(gap-air*2)/.25*k));lastRow.y=(VP.h/2-top-gap/2)*k-.29*lastRow.w/9.4;lastRow.clear=m?VP.h*.6:(gap-lastRow.w/k*.235)/2-4;const half=VP.w*.92*.235/2;lastRow.swap=VP.h-(VP.h*.5-(.1+.0284*VP.w*k)/k+half);lastRow.below=Math.max(0,VP.h-(top+gap/2-lastRow.w/k*.1175)-lastRow.swap)};const lastRow={w:12,y:-1.1,clear:0,swap:0,below:0,here:null};survey();document.fonts?.ready.then(survey);new ResizeObserver(survey).observe(view.querySelector('main'));
+ const p=view.querySelector('[data-s=contact] .pin'),h=p.querySelector('h2'),l=p.querySelector('.low'),top=h.offsetTop+h.offsetHeight,gap=l.offsetTop-top,air=clamp(gap*.12,8,44),k=10/VP.h,m=VP.w<760;lastRow.w=Math.max(1,Math.min(10*VP.w/VP.h*(m?.94:.8),12,(gap-air*2)/.25*k));lastRow.y=(VP.h/2-top-gap/2)*k-.29*lastRow.w/9.4;lastRow.clear=m?VP.h*.6:(gap-lastRow.w/k*.235)/2-4;const half=VP.w*.92*.235/2;lastRow.swap=VP.h-(VP.h*.5-(.1+.0284*VP.w*k)/k+half);lastRow.below=Math.max(0,VP.h-(top+gap/2-lastRow.w/k*.1175)-lastRow.swap);
+ /* and on a phone or an upright tablet the first key belongs in the gap between the heading and the intro, and between the sides of the screen */
+ const a=$('key'),b1=a.querySelector('h1'),b2=a.querySelector('.low'),t1=b1.offsetTop+b1.offsetHeight,g1=b2.offsetTop-t1,big=m?1.120:2.050*clamp(VP.w*k/13,.6,1);firstKey.s=clamp(Math.min(big,(g1-28)*k/4.01,(VP.w/2-SIDE)*k/WIDE),.5,big);firstKey.y=(VP.h/2-t1-g1/2)*k-.665*firstKey.s};
+/* half as wide as the board gets while it turns, at size 1, and the room it keeps to the sides of the screen, in pixels */
+const WIDE=2.52,SIDE=20,firstKey={s:1,y:-1.7};const lastRow={w:12,y:-1.1,clear:0,swap:0,below:0,here:null};survey();document.fonts?.ready.then(survey);new ResizeObserver(survey).observe(view.querySelector('main'));
 const topOf=n=>plan[n].t-sy,prog=n=>clamp((sy-plan[n].t)/Math.max(1,plan[n].h-VP.h),0,1),pinned=n=>{const d=topOf(n);return d>0?d:Math.min(0,d+plan[n].h-VP.h)},spotIn=(n,p)=>plan[n].t+(plan[n].h-VP.h)*p;
 /* the canvas follows the screen, but the picture keeps its framing when an address bar slides away: the extra strip is added below */
 const frameTo=cam=>{if(VP.g>VP.h)cam.setViewOffset(VP.w,VP.h,0,0,VP.w,VP.g);else{cam.clearViewOffset();cam.aspect=VP.w/VP.h}cam.updateProjectionMatrix()};
@@ -300,6 +304,12 @@ const tipText=$('tip');let tipShut='';const setOpen=(v,quiet)=>{if(v===held&&pul
 on('keydown',e=>{if(e.key==='Escape'&&held)setOpen(false)});for(const n of ['wheel','touchmove'])on(n,()=>aimP[1]=0,{passive:true});
 /* where the stack stands when it is open: the same place in the hero and in the services, so one runs into the other */
 const openAt=m=>{const ov=m?.54:.67*clamp(VP.h/880,.84,1);return{s:ov,x:m?-.8:vis()*(fit()<1?.07:.14),y:-1.350*ov+(m?.95:-.25),rx:.36}};
+/* how far the page has gone from the hero (0: it lets go) to the services (1: they take hold), and how far that has opened the key. It gets smaller a little ahead of opening, so there is room for the parts */
+const leaving=()=>1-topOf('services')/VP.h,opening=(v=1)=>ease(clamp((leaving()-.42)/.95*v)),AHEAD=1.4;
+/* never over the edge of the screen: as wide as it is, it gets exactly the room that is left */
+const roomy=s=>Math.min(s,(vis()/2-SIDE*10/VP.h)/WIDE),within=(x,s)=>{const r=Math.max(0,vis()/2-SIDE*10/VP.h-WIDE*s);return clamp(x,-r,r)};
+/* the closed key from the first screen to the services: one road, and only the scroll moves it along. On a wide screen it stands between the bar at the top and the bottom edge */
+const upright=()=>mob()||fit()<1,closed=m=>{const k=smooth(prog('hero')),up=smooth(leaving()/.55),n=upright(),top=5-800/VP.h,low=200/VP.h-5,s=n?firstKey.s:roomy(Math.min(2.050,(top-low)/4.440));return{s,x:within(m?.03:vis()*(n?.08:.2),s),y:n?mix(firstKey.y,m?-.3:-1.3,up):mix(low+1.740*s,Math.min(-1.3,top-2.7*s),smooth(prog('hero')*.6+clamp(leaving())*.8)),rx:.52,ry:-.62+k*.2}};
 const hopAt=()=>.9*glide((S-.46)/.22)*(1-glide((S-.8)/.15)),glide=v=>{v=clamp(v);return v*v*v*(v*(v*6-15)+10)};
 /* ---------- the switch goes back together ----------
    The board lies in the middle and the other seven parts wait around it like the hours on a clock. One after the other, from the bottom of the switch to the top,
@@ -307,22 +317,25 @@ const hopAt=()=>.9*glide((S-.46)/.22)*(1-glide((S-.8)/.15)),glide=v=>{v=clamp(v)
 const CLOCK=3.45,START=.82,EACH=.142,LAST=.3,LIE=[0,0,0,.34,0,0,.4,0],CLEAR=[1,1.45,1.6,1.3,.9,.9,.9,0],Q=SP(190,1),spotOf=i=>{const a=-Math.PI/2+(6-i)*Math.PI*2/7;return[Math.cos(a)*CLOCK,Math.sin(a)*CLOCK]},SPOT=parts.map((_,i)=>i===7?[0,0]:spotOf(i));
 const turnOf=(i,q)=>i===7?1:clamp((q-START-(6-i)*EACH)/LAST),fly=(i,q)=>{const k=turnOf(i,q),up=smooth(k/.36),go=1-smoother((k-.2)/.54),dn=clamp((k-.72)/.28),y=mix(mix(LIE[i],home[i]+CLEAR[i],up),home[i],dn*dn*(1.6-.6*dn));return[SPOT[i][0]*go,y,SPOT[i][1]*go,dn,k]};
 const landed=parts.map(()=>true);
+/* how far each part reaches from the middle, whichever way it is turned */
+const REACH=parts.map(g=>{g.updateWorldMatrix(true,true);const inv=g.matrixWorld.clone().invert(),v=new THREE.Vector3(),at=new THREE.Matrix4();let r=0;g.traverse(o=>{if(!o.isMesh)return;at.multiplyMatrices(inv,o.matrixWorld);const p=o.geometry.attributes.position;for(let i=0;i<p.count;i+=3){v.fromBufferAttribute(p,i).applyMatrix4(at);r=Math.max(r,Math.hypot(v.x,v.z))}});return r});
 const goal=()=>{const m=mob(),o={x:0,y:0,s:1,rx:.52,ry:-.62,ex:0,sh:0,fo:null,q:null,away:0};let n='hero';for(const k of list)if(topOf(k)<VP.h*.5)n=k;const fresh=n!==sec;sec=n;const away_=()=>{o.away=1;return pose.y.x<-1?-14:14};
  if(n==='hero'&&fresh)for(const k of ['cap','all','rail'])flag($(k),'off',true);
- if(n==='hero'){Object.assign(o,m?{x:.2,y:-1.7,s:1.120}:{x:vis()*(fit()<1?.08:.2),y:mix(-.6,-2.9,(fit()-.6)/.4),s:2.050*fit()});const k=clamp(prog('hero')*1.2);o.y=mix(o.y,m?-.3:-1.3,k);o.ry-=k*.35;if(pullS.x>0){const q=ease(clamp(pullS.x)),a=openAt(m);for(const j in a)o[j]=mix(o[j],a[j],q)}}
+ if(n==='hero'){Object.assign(o,closed(m));o.ex=opening();const q=Math.max(ease(clamp(pullS.x)),opening(AHEAD));if(q>0){const a=openAt(m);for(const j in a)o[j]=mix(o[j],a[j],q);o.x=within(o.x,o.s)}}
  /* the switch leaves with the page, so the services keep hold of it until it is out of sight */
  const sv_=n==='services'||n==='work'&&pin('services')>-10;
- if(sv_){const p=prog('services'),f=(p-P0)/PS,e=Math.max(ease(clamp(p/.09)),ease(clamp(pullS.x))),z=ease(clamp((f+.35)/.5)),{s:ov,x:ox,y:oy}=openAt(m);if(held&&p>=.09)setOpen(false,1);o.ex=e;o.rx=.36;o.ry=-.97+p*3.5;
+ if(sv_){const p=prog('services'),f=(p-P0)/PS,e=Math.max(opening(),ease(clamp(pullS.x))),e1=Math.max(e,opening(AHEAD)),zr=clamp((f+1.2)/1.35),z=ease(zr),{s:ov,x:ox,y:oy}=openAt(m),h=closed(m);if(held&&opening()>=1)setOpen(false,1);o.ex=e;o.rx=mix(h.rx,.36,e1);o.ry=Math.max(h.ry,-.97+p*3.5);
   /* halfway between two parts the camera is halfway between them: the scroll moves it, not a timer */
-  const c=clamp(f-.5,0,7),j=Math.min(6,Math.floor(c)),w=ease(clamp((c-j-.14)/.72)),foc=i=>[2.5,1.850,2.050,2.2,2.3,2.6,2.050,m?1.420:1.2][i]*(m?.62:fit()<1?fit()*.86:1),yy=i=>-(away[i]+mid[i]*.9)*foc(i)*Math.cos(.36)+(m?1.9:0);
-  o.fo=[j,w,z];o.s=mix(mix(m?1.120:2.050*fit(),ov,e),mix(foc(j),foc(j+1),w),z);o.x=mix(m?-.8:mix(vis()*.2,ox,e),m?-.2:Math.min(vis()*.185,edge()-mix(foc(j),foc(j+1),w)*1.260)+(j===6?w*.5:0),z);o.y=mix(mix(m?-.3:-1.3,oy,e),mix(yy(j),yy(j+1),w),z)-pin('services');
+  const c=clamp(f-.5,0,7),j=Math.min(6,Math.floor(c)),w=ease(clamp((c-j-.14)/.72)),foc=i=>{const s=[2.5,1.850,2.050,2.2,2.3,2.6,2.050,m?1.420:1.2][i]*(m?.62:fit()<1?fit()*.86:1);return upright()?Math.min(s,(m&&i>5?(VP.w-SIDE-gut-40)*5/VP.h:vis()*(m?.5:.315)-SIDE*10/VP.h-(m?.2:0))/Math.max(REACH[i],REACH[Math.min(7,i+1)],m&&i?REACH[i-1]:0)):s},yy=i=>-(away[i]+mid[i]*.9)*foc(i)*Math.cos(.36)+(m?1.9:0);
+  o.fo=[j,w,z];/* from the whole key to one part of it: first that part comes to the middle, then it grows, so the board is out of sight before it is too wide */
+  const s0=mix(h.s,ov,e1),y0=mix(h.y,oy,e1),s1=mix(foc(j),foc(j+1),j===5?ease(clamp(w*1.7)):w),y1=mix(yy(j),yy(j+1),w),C=m?1.9:0,zs=ease(clamp((zr-.32)/.68));o.s=mix(s0,s1,zs);o.x=mix(within(mix(h.x,ox,e1),s0),m?mix(-.2,(SIDE-gut-40)*5/VP.h,j===6?1:j===5?w:0):Math.min(vis()*.185,edge()-mix(foc(j),foc(j+1),w)*1.260)+(j===6?w*(upright()?.18:.5):0),zs);o.y=C-mix((C-y0)/s0,(C-y1)/s1,ease(clamp(zr/.8)))*o.s-Math.min(0,pin('services'));
   if(n==='services')settle(nextPart,clamp(Math.floor(f),0,7),setPart);flag($('cap'),'off',z<.5);flag($('all'),'off',z>.35||e<.75);flag($('rail'),'off',z<.5)}
  if(n==='work'){if(!sv_)o.y=away_();cur=workAt(sy);if(calm)cur=Math.round(cur);settle(nextWork,Math.round(cur),setWork)}
  /* it comes back with the page too, already laid out, before its heading has reached the middle. From here to the end of the page it is one road */
  const st=n==='process'||n==='contact'||n==='team'&&topOf('process')<VP.h*1.05;if(n==='team'&&!st)o.y=away_();
- if(st){const p=prog('process'),q=o.q=p*4,i=n==='contact'?3:Math.min(3,Math.floor(q)),w=vis(),b=m?smooth((q-1.85)/.6):smooth((q-1.5)/.75),sh=o.sh=smooth((q-2.86)/.6),c=m?+(topOf('contact')<lastRow.swap):smooth((.62-topOf('contact')/VP.h)/.57),sx=m?0:w*.215,lay=m?w*.94/9:Math.min(w*.5/9,.92),up=m?1:1.5*fit(),rw=mix(m?w*.92:Math.min(w*.46,8.4),lastRow.w,c)/9.4;
+ if(st){const p=prog('process'),q=o.q=p*4,i=n==='contact'?3:Math.min(3,Math.floor(q)),w=vis(),b=m?smooth((q-1.85)/.6):smooth((q-1.5)/.75),sh=o.sh=smooth((q-2.86)/.6),c=m?+(topOf('contact')<lastRow.swap):smooth((.62-topOf('contact')/VP.h)/.57),sx=m?0:w*.215,lay=m?w*.94/9:Math.min(w*.5/9,.92),up=roomy(m?1:1.5*fit()),rw=mix(m?w*.92:Math.min(w*.46,8.4),lastRow.w,c)/9.4;
   if(i!==step||fresh&&step<0){step=i;stepAt=clock;runs=0;uncue('tap');auto=0;sync(0);all('.now li').forEach((l,j)=>l.classList.toggle('on',j===i))}bars.forEach((b,j)=>{const v=clamp(q-j).toFixed(3);if(b._v!==v){b._v=v;b.style.transform=(m?'scaleX(':'scaleY(')+v+')'}});
-  o.rx=mix(mix(1.02,.52,b),.78,sh);o.ry=mix(mix(0,-.62,b)+Math.max(0,q-1.9)*.7,0,sh);o.s=mix(mix(lay,up,b),rw,sh);o.x=mix(sx+(m?.1:.2)*b,mix(sx,0,c)+3.45*rw,sh);o.y=mix(mix(m?.55:-.3,m?-.9:-2,b),mix(m?.1:-.9,lastRow.y,c),sh)-Math.max(0,pin('process'))}
+  o.rx=mix(mix(1.02,.52,b),.78,sh);o.ry=mix(mix(0,-.62,b)+Math.max(0,q-1.9)*.7,0,sh);o.s=mix(mix(lay,up,b),rw,sh);o.x=mix(mix(sx,within(sx+(m?0:.2),up),b),mix(sx,0,c)+3.45*rw,sh);o.y=mix(mix(m?.55:-.3,m?-.9:-2,b),mix(m?.1:-.9,lastRow.y,c),sh)-Math.max(0,pin('process'))}
  /* between the wall and the switch the key is on its road: it starts face-on, then turns and comes down */
  if(n==='hero'&&S<1&&!calm){const k=glide((S-SW)/(.9-SW)),p=flatAt(WALL.road(S)),q=WALL.road(S),u=10/VP.h;for(const j of ['x','s','rx','ry'])o[j]=mix(p[j],o[j],k);o.y=mix(p.y,(VP.h/2-q.top-q.height/2)*u,k)-(1.9+hopAt())*o.s*Math.cos(o.rx)}
  return o};
@@ -347,10 +360,13 @@ const onKey=()=>calm&&WALL?S>=.45:!low;
 draw=()=>{const w=WALL&&S<.62&&!(calm&&S>=.45);gl.setClearColor(w?WALL.ground:0,w?1:0);gl.clear();if(w)gl.render(WALL.scene,WALL.cam);if(onKey()){if(w)gl.clearDepth();gl.render(scene,cam)}};
 /* frames that come late make the picture simpler, one step at a time; if that does not help, it was not the picture */
 let avg=12,frames=0,tried=0;const watch=gap=>{if(gap>400||clock<3||WALL&&WALL.film())return;if(level>=4&&avg>75&&frames>40)try{sessionStorage.setItem('r208-flat','1')}catch(e){}avg+=(gap-avg)*.05;if(++frames<50||avg<21.5||level>=4||tried>2||level===3&&avg<34)return;const was=avg;frames=0;let l=level;do l++;while(l<4&&LEVELS[l][0]===LEVELS[level][0]&&Math.min(devicePixelRatio,LEVELS[l][1])===sharp());if(l===4&&was<34)return;level=l;if(!LEVELS[l][0])cheapen();gl.setPixelRatio(sharp());size();avg=16;if(watch.was&&was>watch.was*.92)tried++;else tried=0;watch.was=was;try{sessionStorage.setItem('r208-level',level)}catch(e){}};
+const introH=$('key').querySelector('h1'),introL=$('key').querySelector('.low');
 let drew=false;const frame=now=>{raf=requestAnimationFrame(frame);if(lenis&&!R208.quiet)lenis.raf(now);if(document.hidden||R208.quiet){last=now;return}const gap=now-last,dt=clamp(gap/1000,0,.036);last=now;clock+=dt;if(drew)watch(gap);if(queue.length)gl.initTexture(queue.shift());
  if(cues.length)for(const c of cues.filter(c=>c[0]<=clock)){cues.splice(cues.indexOf(c),1);c[1]()}
  sy=scrollY;if(Math.abs(sy-lastY)>1){way=sy>lastY?1:-1;lastY=sy}
  S=stage(dt);low=!!WALL&&S<SW&&!calm;if(S<.9&&held)setOpen(false,1);if((S<.3)!==onWall){onWall=S<.3;document.body.classList.toggle('onwall',onWall)}{const v=topOf('hero')<VP.h*(mob()?.13:.5);if(v!==said_){said_=v;$('key').classList.toggle('go',v)}}
+ /* on a phone or an upright tablet the texts of the first screen leave before they could cross the key or the buttons at the top */
+ {const m=upright(),a=m?1-smooth((prog('hero')-.15)/.7):1,b=m?1-smooth((leaving()+.02)/.2):1;for(const[l,v]of[[introL,a],[introH,b]])if(l._o!==v){l._o=v;l.style.opacity=v===1?'':v.toFixed(3);l.style.visibility=v>.01?'':'hidden'}}
  let paintIt=force;if(WALL&&S<.62)paintIt=WALL.step(dt,S)||paintIt;
  const o=goal();rest();if(!live&&!hatch){o.y=-9.5;pose.y.x=Math.min(pose.y.x,-9.5)}if(sec!==painted){painted=sec;document.body.style.background='var(--bg'+BG[sec]+')';if(sec!=='process')uncue('tap'),auto=0,sync(0)}
  /* off screen it waits at whichever edge the visitor is scrolling from */
@@ -375,12 +391,14 @@ let drew=false;const frame=now=>{raf=requestAnimationFrame(frame);if(lenis&&!R20
  if(mob()&&o.q!=null){const on=T<lastRow.swap;if(T>0)rise=on?-(T+lastRow.below*(T/lastRow.swap)**2)*k_:Math.max(0,VP.h-T)*k_;if(on!==lastRow.here){lastRow.here=on;for(const n of ['y','s','x']){pose[n].x=o[n];pose[n].v=0}}}
  const py=pose.y.x+rise,clear=T<lastRow.clear;if(clear!==headed){headed=clear;lastH.classList.toggle('go',clear)}
  sw.visible=!hid&&!low&&py+(parts[0].position.y+1.6)*s>-7&&py+(parts[7].position.y-2)*s<7&&!(topOf('team')<=0&&topOf('team')+plan.team.h>=VP.h);if(S<.88)seated=false;else if(S>.95&&!seated){seated=true;if(sec==='hero'&&live&&!calm){tap(.085,0,.7);jolt.v-=1.4}}sw.position.set(pose.x.x,py+fl+jolt.x*.22*s,0);sw.scale.setScalar(s);sw.rotation.set(pose.rx.x+ly.x*.14+tx.x*.12,R.x+lx.x*.28,tz.x*.12);
+ /* on a phone or an upright tablet only the next part waits behind the card: the ones after it stay below the screen, so nothing shows under the card */
+ const F2=o.fo,far=upright()&&F2?i=>{const d=i-F2[0],z=Math.min(1,F2[2]*1.7);return d>2?z:d===2?(1-ease(clamp((F2[1]-(i===7?.5:.2))/(i===7?.5:.8))))*z:0}:null;
  let open=1;const lay=o.q!=null,way1=S<1&&!calm&&live;rig.forEach((r,i)=>{const g=parts[i];
   to(r.ex,lay?0:ex,dt);to(r.hv,hov.p===i&&loose()?1:0,dt);if(sec==='hero'&&live){const far=r.ex.x>.22;if(far&&!r.pop)hit(0,i?.3:.8,.1);r.pop=far}if(r.ex.x<0){r.ex.x=0;if(r.ex.v<-1.2){jolt.v-=.35;if(sec==='hero')hit(1,.32,.1);if(i===1&&live)P.v+=6}r.ex.v*=-.24}open=Math.min(open,r.ex.x);
   if(fall(r.drop,dt)){jolt.v-=i<2?2.2:1.1;if(i===0)tx.v+=1.2}
   to(r.fo,o.fo?(i===o.fo[0]?1-o.fo[1]:i===o.fo[0]+1?o.fo[1]:0)*o.fo[2]:0,dt);to(r.tw,R.x,dt);const q1=glide((S-.53-(i-2)*.006)/.38);if(i<2)to(r.hop,way1?hopAt():0,dt,way1?460:0,1);else to(r.up,way1?-3.4*(1-q1):0,dt,way1?460:0,1);
   const a=r.ex.x,d=P.x*.27*(i<2||i===3?1:0)*(1-clamp(a));let x=0,z=0,y=mix(home[i],away[i],a)-d+r.drop.x+r.hop.x+r.up.x,squash=1;
-  if(lay){const f=fly(i,Q.x);x=f[0];z=f[2];y=f[1]-(f[4]>=1?d:0);const done=f[4]>=1;if(done!==landed[i]){landed[i]=done;if(done&&!calm){jolt.v-=i<2?1.5:.8;if(sec==='process')hit(1,i<2?.4:.24,.12);if(i===0)tx.v+=.7}}if(i===4)squash=mix(1,.72,fly(3,Q.x)[3])}else{let sep=0;rig.forEach((q,j)=>{if(j!==i)sep+=q.fo.x*(i<j?.3:-.3)});y+=sep*clamp(a);if(i===4)squash=mix(.72,1,clamp(a))}
+  if(lay){const f=fly(i,Q.x);x=f[0];z=f[2];y=f[1]-(f[4]>=1?d:0);const done=f[4]>=1;if(done!==landed[i]){landed[i]=done;if(done&&!calm){jolt.v-=i<2?1.5:.8;if(sec==='process')hit(1,i<2?.4:.24,.12);if(i===0)tx.v+=.7}}if(i===4)squash=mix(1,.72,fly(3,Q.x)[3])}else{let sep=0;rig.forEach((q,j)=>{if(j!==i)sep+=q.fo.x*(i<j?.3:-.3)});y+=sep*clamp(a);if(far)y-=(i===7?4.7:3.4)*clamp(a)*far(i);if(i===4)squash=mix(.72,1,clamp(a))}
   const gone=i>1?clamp(pose.sh.x*1.3-(7-i)*.05):0;y-=gone*gone*15;if(i<2)y=mix(y,(i?0:1.14)-P.x*.3+eightFx.lift.x*.14,sh);
   g.position.set(x,y,z);g.rotation.y=lay?0:(r.tw.x-R.x)*clamp(a)*1.3;g.scale.setScalar(Math.max(.0001,(1+r.fo.x*.09+r.hv.x*.1)*(i>1&&way1?ease(clamp((S-.53-(i-2)*.006)/.2)):1)));if(i===4)g.scale.y*=squash-(squash<.99?P.x*.2+jolt.x*.05:0);g.visible=r.on&&gone<.99&&r.drop.x<11.9});
  parts[5].rotation.z=lay&&Q.x<2?0:P.x*.12*(1-clamp(rig[5].ex.x));
@@ -404,5 +422,5 @@ if(R208Loader.busy()){document.addEventListener('r208:reveal',wake,{once:true});
 if(matchMedia('(pointer:coarse)').matches)$('tip').textContent=D.say.touch;
 /* back from another page: everything is still here, it only has to look at the screen again */
 R208.homeOn=play=>{ON=true;flags.clear();named=null;painted='';onWall=null;said_=null;way0=-1;way=1;held=false;pull=0;drag=null;hov={};lenis=lenis||smoothing();survey();size();paintAll();sy=scrollY;WALL?.again(play);hid=true;last=performance.now();raf=requestAnimationFrame(frame)};
-if(window.R208_DEV)window.R208_3D={THREE,gl,scene,cam,sw,parts,row,wk,mat,real,studio,balls,NAMES,mid,frameOff:()=>cancelAnimationFrame(raf),state:()=>({level,avg,S,sec,q:Q.x,drew})};
+if(window.R208_DEV)window.R208_3D={THREE,gl,scene,cam,sw,parts,row,wk,mat,real,studio,balls,NAMES,mid,frameOff:()=>cancelAnimationFrame(raf),state:()=>({level,avg,S,sec,q:Q.x,drew,REACH})};
 };
