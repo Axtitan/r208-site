@@ -36,7 +36,12 @@ async function browser(size) {
     if (d.id) { waiting[d.id]?.(d); delete waiting[d.id]; } else on[d.method]?.(d.params);
   };
   b.on = on;
-  b.send = (method, params = {}) => new Promise((ok, no) => { waiting[++id] = (d) => (d.error ? no(new Error(method + ": " + d.error.message)) : ok(d.result)); ws.send(JSON.stringify({ id, method, params })); });
+  /* a call the browser never answers says which one it was, instead of holding up the whole run */
+  b.send = (method, params = {}, most = 90000) => new Promise((ok, no) => {
+    const late = setTimeout(() => { delete waiting[mine]; no(new Error(`${method} got no answer in ${most / 1000} s: ${(params.expression || JSON.stringify(params)).replace(/\s+/g, " ").slice(0, 160)}`)); }, most), mine = ++id;
+    waiting[mine] = (d) => { clearTimeout(late); if (d.error) no(new Error(method + ": " + d.error.message)); else ok(d.result); };
+    ws.send(JSON.stringify({ id: mine, method, params }));
+  });
   on["Runtime.exceptionThrown"] = (p) => b.errors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text);
   on["Log.entryAdded"] = ({ entry: e }) => { if (e.level === "error" && !/fonts\.(googleapis|gstatic)/.test(e.url || "")) b.errors.push(`${e.text} ${e.url || ""}`); };
   on["Network.loadingFinished"] = (p) => (b.bytes += p.encodedDataLength);
@@ -47,13 +52,13 @@ async function browser(size) {
   await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: SLOW > 1 ? 0.5 : 1, mobile: phone });
   if (phone) await b.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   if (WEAK) await b.send("Emulation.setCPUThrottlingRate", { rate: WEAK });
-  b.run = async (code) => {
-    const r = await b.send("Runtime.evaluate", { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true });
+  b.run = async (code, most) => {
+    const r = await b.send("Runtime.evaluate", { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true }, most);
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
     return r.result.value;
   };
   b.until = async (code, what, ms = 15000) => {
-    for (const end = Date.now() + ms * SLOW; Date.now() < end; await wait(60)) if (await b.run(`try{return !!(${code})}catch(e){return false}`).catch(() => false)) return;
+    for (const end = Date.now() + ms * SLOW; Date.now() < end; await wait(60)) if (await b.run(`try{return !!(${code})}catch(e){return false}`, 12000).catch(() => false)) return;
     throw new Error("Waited too long for " + what);
   };
   /* the page is open once the keyboard has gone and the heading can be used */
@@ -303,6 +308,43 @@ const tests = {
     check(!b.errors.length, b.errors.join(" | "));
   },
 
+  async "on a phone the key, its parts and the names keep clear of the texts and cards"(b, touch) {
+    if (!touch) return "skipped";
+    await b.open("/contact");
+    if (await b.run("return innerWidth>760")) return "skipped";
+    const { identifier } = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.R208_DEV=1" });
+    try {
+      for (const [w, h] of [[375, 553], [393, 671], [320, 568]].slice(0, SLOW > 1 ? 1 : 3)) {
+        await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+        await b.open("/");
+        if (await b.run("return !window.R208_3D")) return "skipped";
+        await wait(1500);
+        /* the browser's bars slide away once somebody scrolls: the screen gets taller, the page keeps its measure */
+        await b.run("scrollTo(0,60);await new Promise(r=>setTimeout(r,300))");
+        await b.send("Emulation.setDeviceMetricsOverride", { width: w, height: h + 85, deviceScaleFactor: 1, mobile: true });
+        await wait(400);
+        const bad = await b.run(`
+          const D=R208_3D,v=new D.THREE.Vector3(),H=R208_VP.h,W=innerWidth,bad={},head=document.querySelector('header').getBoundingClientRect().bottom;let names=0;
+          const reach=list=>{let up=1e9,low=-1e9;D.sw.updateMatrixWorld(true);if(D.sw.visible)for(const i of list)D.parts[i].traverse(o=>{if(!o.isMesh||!o.visible)return;const p=o.geometry.attributes.position,st=Math.max(1,p.count/150|0);for(let k=0;k<p.count;k+=st){v.fromBufferAttribute(p,k).applyMatrix4(o.matrixWorld).project(D.cam);const y=(1-v.y)/2*D.gl.domElement.clientHeight;up=Math.min(up,y);low=Math.max(low,y)}});return[up,low]};
+          const seen=e=>{let o=1;for(let n=e;n&&n!==document.body;n=n.parentElement){const c=getComputedStyle(n);if(c.visibility==='hidden')return false;o*=c.opacity}return o>.3};
+          const box=e=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()},over=(a,c)=>a.bottom>c.top+1&&a.top<c.bottom-1&&a.right>c.left+1&&a.left<c.right-1;
+          for(let y=H*.8;y<H*3.4;y+=H*.05){scrollTo({top:y,behavior:'instant'});await new Promise(r=>setTimeout(r,120));
+            const labs=[...document.querySelectorAll('.lab b')].filter(seen).map(e=>[e.textContent.slice(1),box(e)]),cards=['all','cap'].map(i=>document.getElementById(i)).filter(seen).map(e=>e.getBoundingClientRect()),keys=[...document.querySelectorAll('.rail button')].filter(seen).map(e=>e.getBoundingClientRect());
+            names=Math.max(names,labs.length);
+            labs.forEach(([n,r],i)=>{if(r.right>W-6)bad[n+' runs past the side']=y;if(cards.some(c=>over(r,c)))bad[n+' lies on the card']=y;labs.forEach(([m,s],j)=>{if(j>i&&over(r,s))bad[n+' touches '+m]=y})});
+            if(keys.some(k=>k.top<head||cards.some(c=>over(k,c))))bad['the letters lie on the header or the card']=y;
+            const all=document.getElementById('all');if(seen(all)){const top=all.getBoundingClientRect().top;if(reach([7])[1]>top)bad['the key goes behind What we do']=y}}
+          await new Promise(r=>setTimeout(r,900));for(const i of [2,3,4,5,6,7])if(reach([i])[0]<innerHeight-2)bad['part '+(i+1)+' shows below the first card']=scrollY;
+          const S=document.querySelector('[data-s=services]');for(let i=0;i<8;i++){scrollTo({top:S.offsetTop+(S.offsetHeight-H)*(.22+(i+.5)*.096),behavior:'instant'});await new Promise(r=>setTimeout(r,700));const c=document.getElementById('cap').getBoundingClientRect(),k=[...document.querySelectorAll('.rail button')].filter(seen).map(e=>e.getBoundingClientRect());if(k.length&&(k[0].top<head||k[7].bottom>c.top))bad['the letters touch the header or card '+(i+1)]=scrollY;for(let j=i+2;j<8;j++)if(reach([j])[0]<innerHeight-2)bad['part '+(j+1)+' shows below card '+(i+1)]=scrollY}
+          const P=document.querySelector('[data-s=process]'),title=P.querySelector('h2'),card=P.querySelector('.now');
+          for(let k=0;k<=12;k++){scrollTo({top:P.offsetTop+(P.offsetHeight-H)*k*.055,behavior:'instant'});await new Promise(r=>setTimeout(r,k?380:1600));const [up,low]=reach([0,1,2,3,4,5,6,7]),a=title.getBoundingClientRect().bottom,c=card.getBoundingClientRect().top;if(up<a)bad['the parts lie on How a project runs']=scrollY;if(low>c)bad['the parts go behind its card']=scrollY}
+          scrollTo(0,0);if(names<8)bad['only '+names+' names were shown']=0;return Object.entries(bad).map(([k,y])=>k+' at '+Math.round(y))`, 180000);
+        check(!bad.length, `${w} by ${h}: ${bad.join("; ")}`);
+      }
+    } finally { await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); await b.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: SLOW > 1 ? 0.5 : 1, mobile: true }).catch(() => {}); }
+    check(!b.errors.length, b.errors.join(" | "));
+  },
+
   async "the object on a service page turns with a sideways drag and lets the page scroll"(b, phone) {
     const { identifier } = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: "window.R208_DEV=1" });
     try {
@@ -454,7 +496,7 @@ await Promise.all(sizes.map(async (size) => {
     let late;
     const limit = new Promise((_, no) => { late = setTimeout(() => no(new Error(`Not finished after ${MOST / 60000} minutes`)), MOST); });
     try { const r = await Promise.race([run(b, size !== "desktop"), limit]); console.log(`${r === "skipped" ? "-" : "✔"} ${size}: ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); }
-    catch (e) { failed++; console.log(`✖ ${size}: ${name}\n    ${e.message}`); if (process.env.GITHUB_ACTIONS) console.log(`::error title=${size}, ${name.replace(/[,:]/g, "")}::${e.message.replace(/\s+/g, " ")}`); if (/^Not finished/.test(e.message)) { await b.close(); b = await browser(size); } else await b.send("Fetch.disable").catch(() => {}); }
+    catch (e) { failed++; console.log(`✖ ${size}: ${name}\n    ${e.message}`); if (process.env.GITHUB_ACTIONS) console.log(`::error title=${size} - ${name.replace(/[,:]/g, "")}::${e.message.replace(/\s+/g, " ")}`); if (/^Not finished/.test(e.message)) { await b.close(); b = await browser(size); } else await b.send("Fetch.disable").catch(() => {}); }
     finally { clearTimeout(late); }
   }
   await b.close();
