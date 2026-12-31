@@ -20,11 +20,20 @@ const theme=()=>root.dataset.theme==='dark'?'dark':'light',said=new Set();let sh
 const tell=()=>{const t=theme();all('.sun').forEach(b=>{b.setAttribute('aria-label',t==='dark'?'Switch to light mode':'Switch to dark mode');b.setAttribute('aria-pressed',t==='dark')});if(t===shown)return;shown=t;said.forEach(f=>f(t,from));from=null};
 new MutationObserver(tell).observe(root,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',e=>{if(!keep.get('r208-theme'))root.dataset.theme=e.matches?'dark':'light'});
-let next='';all('.sun').forEach(b=>b.addEventListener('click',e=>{from=e.detail?[e.clientX,e.clientY]:null;const t=(next||theme())==='dark'?'light':'dark',set=()=>{next='';keep.set('r208-theme',t);root.dataset.theme=t};next=t;
+/* how much this device can carry: 0 is strong, 4 has no graphics card to speak of */
+let known=null;const power=()=>{if(known)return known;let level=1,soft=false;
+try{const c=document.createElement('canvas').getContext('webgl2')||document.createElement('canvas').getContext('webgl'),x=c&&c.getExtension('WEBGL_debug_renderer_info'),n=c?String(c.getParameter(x?x.UNMASKED_RENDERER_WEBGL:c.RENDERER)):'',mem=navigator.deviceMemory||4,cpu=navigator.hardwareConcurrency||4,touch=matchMedia('(pointer:coarse)').matches;c?.getExtension('WEBGL_lose_context')?.loseContext();
+ soft=/swiftshader|llvmpipe|softpipe|basic render|software/i.test(n);
+ level=soft?4:mem<=2||cpu<=2||/mali-[4t]|adreno \(tm\) [2-4]\d\d|powervr (sgx|rogue g6)|intel.*(hd graphics(?! [56]\d\d)|gma)/i.test(n)?3:touch||mem<8||cpu<8||/intel|mali|adreno|powervr/i.test(n)&&!/arc|iris|xe/i.test(n)?1:0;
+ const s=sessionStorage.getItem('r208-level');if(s)level=Math.max(level,+s)}catch(e){}
+if(window.R208_LEVEL!=null)level=window.R208_LEVEL;
+return known={level,soft}};
+let next='',spread=null;all('.sun').forEach(b=>b.addEventListener('click',e=>{from=e.detail?[e.clientX,e.clientY]:null;const t=(next||theme())==='dark'?'light':'dark',set=()=>{next='';keep.set('r208-theme',t);root.dataset.theme=t};next=t;
  /* the new colours spread from the button. The wall of keys on the home page does that by itself, and the Room has its own light */
- if(!doc.startViewTransition||calm||here==='room'||sheet.classList.contains('open')||doc.querySelector('.onwall,.lite'))return set();
+ /* a computer without a graphics card can freeze on such a picture of the whole page, and a second press shouldn't wait for the first */
+ if(!doc.startViewTransition||calm||here==='room'||sheet.classList.contains('open')||doc.querySelector('.onwall,.lite')||spread||power().level>2){spread?.skipTransition();return set()}
  const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,far=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))+20,at=`at ${x}px ${y}px`;
- const v=doc.startViewTransition(set);v.ready.then(()=>root.animate({clipPath:[`circle(0px ${at})`,`circle(${far}px ${at})`]},{duration:650,easing:'cubic-bezier(.45,.05,.2,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{})}));tell();
+ const v=spread=doc.startViewTransition(set);v.finished.catch(()=>{}).then(()=>spread=null);v.ready.then(()=>root.animate({clipPath:[`circle(0px ${at})`,`circle(${far}px ${at})`]},{duration:650,easing:'cubic-bezier(.45,.05,.2,1)',pseudoElement:'::view-transition-new(root)'})).catch(()=>{})}));tell();
 
 /* ================= key sounds ================= */
 /* ---------- three switches, made from scratch: no recordings ---------- */
@@ -148,7 +157,7 @@ const form=f=>{const out=f.querySelector('.said'),live=LIVE&&!framed,q=n=>f.elem
   if(live){const b=f.querySelector('.btn');f._busy=b.disabled=true;note('Sending your message.');try{const r=await fetch('/api/contact',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:q('name').value,email:q('email').value,company:q('company')?.value||'',service:all('[name=service]:checked',f).map(c=>c.value).join(', '),budget:f.querySelector('[name=budget]:checked')?.value||'',message:q('message').value,website:q('website').value}),signal:AbortSignal.timeout?.(25000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status===429||r.status===400?j.error||'':'');f.reset();hit(1);setTimeout(()=>hit(0),90);note('<b>Message sent.</b> We will reply within one business day.','ok')}catch(x){const why=/^[\w ,.'\u2019]+$/.test(x.message||'')&&!/fetch|network|time|abort/i.test(x.name+x.message)?x.message+' ':'Your message did not send. ';note(why+'You can also email <a href="mailto:r208technologies@gmail.com">r208technologies@gmail.com</a>.','bad')}f._busy=b.disabled=false;return}
   const t=text(),m='mailto:r208technologies@gmail.com?subject='+encodeURIComponent('Start a project')+'&body='+encodeURIComponent(t);note('<b>This is a preview, so nothing was sent.</b> You can still <a href="'+m+'" target="_blank" rel="noopener">open your message in your email app</a> or <button type="button" class="link">copy it</button>.');out.querySelector('.link').onclick=e=>navigator.clipboard?.writeText(t).then(()=>e.target.textContent='copied',()=>{})})};
 
-const R208=window.R208={forms,AT,$,all,calm,clamp,mix,ease,SP,to,split,seen,swap,hit,theme,said,dress,keep,VP,page:()=>here,lite:VP.m,demo:()=>{hit(1);setTimeout(()=>hit(0),85)}};
+const R208=window.R208={power,forms,AT,$,all,calm,clamp,mix,ease,SP,to,split,seen,swap,hit,theme,said,dress,keep,VP,page:()=>here,lite:VP.m,demo:()=>{hit(1);setTimeout(()=>hit(0),85)}};
 /* ================= the visitor's own keyboard ================= */
 /* A key that is printed on the screen can be pressed on a real keyboard: it goes down, sounds, and does what a click on it does.
    When the same letter is on screen twice, the one nearest the middle is meant. The Room has games of its own and looks after itself. */

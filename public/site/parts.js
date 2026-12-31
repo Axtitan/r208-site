@@ -9,14 +9,6 @@ function capGeometry(w,d,levels,seg){
   const Z=R[R.length-1],y=Z[0][1];for(let i=0;i<n;i++)put(1,[0,y,0],Z[(i+1)%n],Z[i]);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('top',new THREE.Float32BufferAttribute(top,1));return g}
 R208.capGeometry=capGeometry;
-/* how much this device can carry: 0 is strong, 4 has no graphics card to speak of */
-let known=null;R208.power=()=>{if(known)return known;let level=1,soft=false;
-try{const c=document.createElement('canvas').getContext('webgl2')||document.createElement('canvas').getContext('webgl'),x=c&&c.getExtension('WEBGL_debug_renderer_info'),n=c?String(c.getParameter(x?x.UNMASKED_RENDERER_WEBGL:c.RENDERER)):'',mem=navigator.deviceMemory||4,cpu=navigator.hardwareConcurrency||4,touch=matchMedia('(pointer:coarse)').matches;c?.getExtension('WEBGL_lose_context')?.loseContext();
- soft=/swiftshader|llvmpipe|softpipe|basic render|software/i.test(n);
- level=soft?4:mem<=2||cpu<=2||/mali-[4t]|adreno \(tm\) [2-4]\d\d|powervr (sgx|rogue g6)|intel.*(hd graphics(?! [56]\d\d)|gma)/i.test(n)?3:touch||mem<8||cpu<8||/intel|mali|adreno|powervr/i.test(n)&&!/arc|iris|xe/i.test(n)?1:0;
- const s=sessionStorage.getItem('r208-level');if(s)level=Math.max(level,+s)}catch(e){}
-if(window.R208_LEVEL!=null)level=window.R208_LEVEL;
-return known={level,soft}};
 /* everything needed to build a key in a scene */
 R208.kit=({gl,scene,fine,level,changed})=>{
 const col=h=>new THREE.Color(h).convertSRGBToLinear();
