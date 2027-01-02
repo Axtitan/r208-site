@@ -57,7 +57,7 @@ visitors never write to a real database.
    npm run dev
    ```
    Visit `http://localhost:3000/admin`, sign in with your `ADMIN_PASSWORD`.
-   The launch content (6 projects, 8 services, 1 post) **auto-seeds on first page load** — nothing to import.
+   The launch content (7 projects, 8 services, 1 post) **auto-seeds on first page load** — nothing to import.
 
 ## Deploy to Vercel (free)
 

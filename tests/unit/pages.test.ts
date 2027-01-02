@@ -11,7 +11,7 @@ const site = makeSite({ live: true, version: "test", people });
 
 const pages: Record<string, string> = {
   "/": site.home(projects), "/services": site.services(), "/projects": site.projects(projects), "/about": site.about(), "/contact": site.contact(),
-  "/privacy": site.privacy(), "/terms": site.terms(), "/status": site.status(), "/room": site.room(), "/journal": site.journal([SAMPLE_POST]),
+  "/privacy": site.privacy(), "/pathways-privacy": site["pathways-privacy"](), "/terms": site.terms(), "/status": site.status(), "/room": site.room(), "/journal": site.journal([SAMPLE_POST]),
   ["/journal/" + SAMPLE_POST.slug]: site.post(SAMPLE_POST),
 };
 for (const s of SERVICES) pages["/service-" + s.slug] = site.service(s.slug, projects)!;

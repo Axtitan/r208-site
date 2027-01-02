@@ -5,6 +5,7 @@ import {
   type Faq, type Person, type ServiceCopy,
 } from "./content.ts";
 import { SOUND, SUN, SYMBOLS } from "./marks.ts";
+import { PATHWAYS_POLICY } from "./policies.ts";
 
 /* ---------- what the pages are fed ---------- */
 export type ProjectView = {
@@ -72,6 +73,7 @@ const COVERS: Record<string, string> = {
   "/assets/projects/wallpaper-studio-cover.webp": "wallpaper-studio",
   "/assets/projects/kozak-roofing-cover.webp": "kozak",
   "/assets/projects/feedbridge-cover.webp": "feedbridge",
+  "/assets/projects/pathways-cover.webp": "pathways",
   "/assets/projects/blood-donor-cover.webp": "blood-donor",
   "/assets/projects/blood-donor-cover-2.webp": "blood-donor",
 };
@@ -322,6 +324,13 @@ ${next ? `<section class="wrap bg2"><a class="next" href="${to("project-" + esc(
     ["See, correct or delete your data", `<p>Write to ${mailto} from the address you used, and we will show you what you sent us, correct it or delete it.</p>`],
   ], "30 December 2026");
 
+  /* the privacy policy of the Pathways app: a page of its own, for the app stores and for people who use the app */
+  const pathwaysPrivacy = () => render({
+    name: "pathways-privacy", title: "Pathways Privacy Policy | R208", desc: "The privacy policy of Pathways, a personal growth app by R208 Technologies: what the app collects, how it is used, and how to delete your data.",
+    crumbs: [["Projects", "projects"], ["Pathways privacy policy", "pathways-privacy"]],
+    body: `<main><section class="top wrap b1"><h1 class="mid">Privacy Policy for Pathways</h1><dl class="facts up"><div><dt>Effective date</dt><dd>${PATHWAYS_POLICY.effective}</dd></div><div><dt>Developer</dt><dd>R208 Technologies</dd></div><div><dt>Contact</dt><dd>${mailto}</dd></div></dl></section><section class="wrap bg2"><article class="post"><p style="margin-top:0">${PATHWAYS_POLICY.intro}</p>${PATHWAYS_POLICY.body}</article></section></main>`,
+  });
+
   const terms = () => paper("terms", "Terms of service", "The terms for using the R208 website, and how they relate to project work.", "The rules for using this website.", [
     ["What this covers", `<p>These terms cover the website at ${SITE.replace("https://www.", "")}. By using it, you accept them. Project work is separate: it follows the written scope and price that you and R208 both approve before work starts.</p>`],
     ["Prices and information", `<p>Prices on this website are typical ranges to help you plan. They are not an offer. The price for your project is the one in your written scope. We try to keep everything here correct, but it can go out of date.</p>`],
@@ -400,7 +409,7 @@ ${posts.map((p) => `- [${p.title}](${full("journal/" + p.slug)}): ${p.excerpt}`)
 ${[...ABOUT_FAQ, ...SERVICES_FAQ].map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}
 `;
 
-  return { home, services: servicesPage, service: servicePage, projects: projectsPage, project: projectPage, about, contact, privacy, terms, status, missing, note, room, journal, post, llms };
+  return { home, services: servicesPage, service: servicePage, projects: projectsPage, project: projectPage, about, contact, privacy, "pathways-privacy": pathwaysPrivacy, terms, status, missing, note, room, journal, post, llms };
 }
 
 /* Minimal, safe Markdown: the text is escaped first, then headings, bold, italic, code, lists and links are converted.

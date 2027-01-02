@@ -22,7 +22,7 @@ const moved = (location: string) => new Response(null, { status: 308, headers: {
 
 async function page(name: string): Promise<Response | null> {
   const { site, projects, quotes, ok } = await getContent();
-  if (name === "about" || name === "contact" || name === "privacy" || name === "terms" || name === "status" || name === "room" || name === "services") return html(site[name](), { ok });
+  if (name === "about" || name === "contact" || name === "privacy" || name === "pathways-privacy" || name === "terms" || name === "status" || name === "room" || name === "services") return html(site[name](), { ok });
   if (name === "projects") return html(site.projects(projects, quotes), { ok });
   if (name.startsWith("service-")) {
     const body = site.service(name.slice(8), projects);

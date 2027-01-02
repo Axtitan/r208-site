@@ -228,5 +228,40 @@
    }
   ],
   "featured": false
+ },
+ {
+  "slug": "pathways",
+  "name": "Pathways",
+  "cats": "web uiux",
+  "catLabel": "Mobile App / React Native",
+  "year": "2026",
+  "client": "",
+  "role": "Product Design & Mobile Development",
+  "heroImageUrl": "/assets/projects/pathways-cover.webp",
+  "heroVideoUrl": "/assets/projects/pathways.mp4",
+  "previewUrl": "",
+  "previewDevice": "phone",
+  "intro": "A personal growth app for ages 13 and up, with daily inspiration, goals split into small checkpoints, a guided confidence course and a private journal.",
+  "sections": [
+   {
+    "heading": "The challenge",
+    "body": "The brief asked for an app that helps young people build confidence, life skills and motivation. It had to feel bright and friendly, run on Android and iPhone, and ask for very little personal information."
+   },
+   {
+    "heading": "Our approach",
+    "body": "We designed the app in Figma and built it once in React Native with Expo, so both platforms share the same code. Each day opens with a short quote, affirmation or piece of advice and three small steps.\n\nGoals split into checkpoints with dates. The Confidence Builder course has six steps that earn points and levels. The journal has mood tags and a new prompt every day, and streaks, patches and four colour themes give people a reason to come back."
+   },
+   {
+    "heading": "The outcome",
+    "body": "Everything is saved on the phone, so the app works without internet. Backing up to an account is optional, and people can export or delete all of their data inside the app."
+   }
+  ],
+  "links": [
+   {
+    "url": "/pathways-privacy",
+    "label": "Privacy policy"
+   }
+  ],
+  "featured": true
  }
 ]

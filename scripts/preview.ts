@@ -13,6 +13,7 @@ const people = read("people.json"), projects: ProjectView[] = read("projects.jso
 const SHOTS: Record<string, [string, string][]> = {
   "stealth-assist": [["stealth-assist-landing", "Landing page"], ["stealth-assist-settings", "Settings: provider, model and your own API key"]],
   "verdant-bloom": [["verdant-bloom-quiz", "The Plant Finder quiz"], ["verdant-bloom-home", "The homepage"]],
+  pathways: [["pathways-today", "Today: a daily spark and three small steps"], ["pathways-goals", "Goals with checkpoints, and the Confidence Builder course"], ["pathways-journal", "The private journal, and a seven-day streak"], ["pathways-patches", "Patches to earn, and four themes in light and dark"]],
   feedbridge: [["feedbridge-launch", "Launch graphic"], ["feedbridge-telegram", "Bridging RSS to Telegram"]],
 };
 const site = makeSite({ live: false, version: "", people });
@@ -26,12 +27,12 @@ for (const p of projects) if (p.heroVideoUrl) cpSync(path.join(root, "public", p
 for (const [n] of Object.values(SHOTS).flat()) cpSync(path.join(from, n + ".webp"), path.join(film, n + ".webp"));
 /* opened straight from a folder, the 3D cannot read pictures: they come along inside a script */
 const pics: Record<string, string> = {};
-for (const n of ["stealth-assist", "verdant-bloom", "wallpaper-studio", "kozak", "feedbridge", "blood-donor"]) pics[n] = "data:image/webp;base64," + readFileSync(path.join(root, "public/site/work/s", n + ".webp")).toString("base64");
+for (const n of ["stealth-assist", "verdant-bloom", "wallpaper-studio", "kozak", "feedbridge", "blood-donor", "pathways"]) pics[n] = "data:image/webp;base64," + readFileSync(path.join(root, "public/site/work/s", n + ".webp")).toString("base64");
 writeFileSync(path.join(out, "work/pics.js"), "window.R208_PICS=" + JSON.stringify(pics) + "\n");
 
 const files: Record<string, string> = {
   index: site.home(projects), services: site.services(), projects: site.projects(projects), about: site.about(), contact: site.contact(),
-  privacy: site.privacy(), terms: site.terms(), status: site.status(), room: site.room(), journal: site.journal(posts), "404": site.missing(),
+  privacy: site.privacy(), "pathways-privacy": site["pathways-privacy"](), terms: site.terms(), status: site.status(), room: site.room(), journal: site.journal(posts), "404": site.missing(),
 };
 for (const s of SERVICES) files["service-" + s.slug] = site.service(s.slug, projects) || "";
 projects.forEach((p, i) => {
